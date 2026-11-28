@@ -98,7 +98,7 @@ namespace DeskCal
             Content = layout;
 
             trace = new AcrylicTrace(this, surface);
-            trace.VisibleProbe += flush => {
+            void RunVisibleProbe(bool flush) {
                 if (!IsVisible || needsReveal || trial != Trial.None || menu.Visible) {
                     trace.Record("visible probe skipped: window not ready or menu open");
                     return;
@@ -107,6 +107,12 @@ namespace DeskCal
                 trace.Record($"visible probe {probe} begin");
                 if (flush) appearance.Flush();
                 trace.Record($"visible probe {probe} end");
+            }
+            trace.ControlProbe += () => RunVisibleProbe(false);
+            PreviewKeyDown += (_, e) => {
+                if (e.Key != Key.F8 || Keyboard.Modifiers != ModifierKeys.None) return;
+                e.Handled = true;
+                if (!e.IsRepeat) RunVisibleProbe(true);
             };
             SourceInitialized += (_, __) => appearance = new WindowAppearance(this, trace);
             placement = new WidgetPlacement(this, header, CloseButtonTemplate(), HideToEdge, () => { trace.Record("edge restore requested"); Recover(); });

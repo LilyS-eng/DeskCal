@@ -67,11 +67,17 @@ try:
     def records():
         return log.read_text(encoding='utf-8')
     wait(lambda: "DwmSet attr=13 requested=0 hr=00000000" in records())
-    # Verify the two global shortcuts while the same native window stays visible.
+    # Focus the window as the user would during the preparatory resize.
+    area = bounds(h)
+    click(area.right-20, area.bottom-18)
+    wait(lambda: u.GetForegroundWindow() == h)
+    wait(lambda: "WPF grip lostcapture" in records())
+    initial_grips = records().count("WPF grip down")
     for key in "DF":
-        for vk in (0x11, 0x12, ord(key)):
+        chord = (0x11, 0x12, ord("D")) if key == "D" else (0x77,)  # VK_F8
+        for vk in chord:
             u.keybd_event(vk, 0, 0, 0)
-        for vk in (ord(key), 0x12, 0x11):
+        for vk in reversed(chord):
             u.keybd_event(vk, 0, 2, 0)
         prefix = f"visible probe {key} "
         wait(lambda: prefix + "end" in records())
@@ -84,7 +90,7 @@ try:
         u.SetForegroundWindow(h)
         u.SetCursorPos(r.right-18, r.bottom-18)
         u.mouse_event(2, 0, 0, 0, 0)
-        wait(lambda: records().count("WPF grip down") > cycle)
+        wait(lambda: records().count("WPF grip down") > initial_grips + cycle)
         assert bounds(h).right == r.right and bounds(h).bottom == r.bottom
         for delta in range(4, 24, 4):
             u.SetCursorPos(r.right-18-delta, r.bottom-18-delta)
@@ -105,7 +111,7 @@ try:
         u.keybd_event(vk, 0, 2, 0)
     wait(lambda: 'MARK BEFORE_MANUAL_RESIZE browserModules=[]' in records())
     text = records()
-    assert text.count('WPF grip down') == 2 and text.count('after Show') >= 2
+    assert text.count('WPF grip down') == initial_grips + 2 and text.count('after Show') >= 2
     assert 'attr38=00000000/3' in text and 'pure WPF surface ready browserModules=[]' in text
     assert 'child Chrome_' not in text and 'snapshotError' not in text
     print('PASS: cold reveal, physical resize, close, tray callback and restore twice, marker and module census.')
