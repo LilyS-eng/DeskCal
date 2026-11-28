@@ -31,7 +31,9 @@ namespace DeskCal
         private static readonly string[] markers = { "COLD_START_GRAY", "BEFORE_MANUAL_RESIZE",
             "MANUAL_RESIZE_ACRYLIC_OK", "TRAY_RESTORE_GRAY", "TRAY_RESIZE_ACRYLIC_OK",
             "EDGE_RESTORE_GRAY", "EDGE_RESIZE_ACRYLIC_OK", "OBSERVED_GRAY", "OBSERVED_ACRYLIC_OK" };
-        private readonly bool[] registered = new bool[markers.Length];
+        private static readonly char[] keys = "123456789DF".ToCharArray();
+        private readonly bool[] registered = new bool[keys.Length];
+        public event Action<bool> VisibleProbe;
 
         public AcrylicTrace(Window window, Grid surface)
         {
@@ -53,8 +55,8 @@ namespace DeskCal
             window.SourceInitialized += (_, __) => {
                 source = (HwndSource)PresentationSource.FromVisual(window);
                 source.AddHook(Hook);
-                for (int i = 0; i < markers.Length; i++)
-                    registered[i] = RegisterHotKey(source.Handle, FirstId + i, 0x4003, (uint)('1' + i));
+                for (int i = 0; i < keys.Length; i++)
+                    registered[i] = RegisterHotKey(source.Handle, FirstId + i, 0x4003, keys[i]);
                 Record("SourceInitialized hotkeys=" + string.Join(",", registered));
             };
             window.Loaded += (_, __) => Record("Loaded");
@@ -154,8 +156,11 @@ namespace DeskCal
 
         private IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled)
         {
-            if (msg == 0x312 && w.ToInt64() >= FirstId && w.ToInt64() < FirstId + markers.Length) {
-                Mark(markers[w.ToInt32()-FirstId]); handled=true; return IntPtr.Zero;
+            if (msg == 0x312 && w.ToInt64() >= FirstId && w.ToInt64() < FirstId + keys.Length) {
+                int index = w.ToInt32() - FirstId;
+                if (index < markers.Length) Mark(markers[index]);
+                else VisibleProbe?.Invoke(keys[index] == 'F');
+                handled=true; return IntPtr.Zero;
             }
             string name;
             switch(msg) {

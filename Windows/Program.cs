@@ -98,6 +98,16 @@ namespace DeskCal
             Content = layout;
 
             trace = new AcrylicTrace(this, surface);
+            trace.VisibleProbe += flush => {
+                if (!IsVisible || needsReveal || trial != Trial.None || menu.Visible) {
+                    trace.Record("visible probe skipped: window not ready or menu open");
+                    return;
+                }
+                string probe = flush ? "F" : "D";
+                trace.Record($"visible probe {probe} begin");
+                if (flush) appearance.Flush();
+                trace.Record($"visible probe {probe} end");
+            };
             SourceInitialized += (_, __) => appearance = new WindowAppearance(this, trace);
             placement = new WidgetPlacement(this, header, CloseButtonTemplate(), HideToEdge, () => { trace.Record("edge restore requested"); Recover(); });
             AddResizeGrip();
@@ -191,6 +201,9 @@ namespace DeskCal
                 experiments.DropDownItems.Add(item.Item2, null, (_, __) => BeginTrial(item.Item1));
             }
             menu.Items.Add(experiments);
+            menu.Items.Add("M · 仅记录菜单选择", null, (_, __) => trace.Record("visible probe M neutral item"));
+            menu.Opened += (_, __) => trace.Record("tray menu opened");
+            menu.Closed += (_, e) => trace.Record("tray menu closed " + e.CloseReason);
             trace.Menu(menu);
             menu.Items.Add("退出 DeskCal", null, (_, __) => Exit());
             menu.Opening += (_, __) => {

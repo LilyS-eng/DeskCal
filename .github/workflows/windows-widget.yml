@@ -1,7 +1,7 @@
 name: Pure WPF Acrylic diagnostic
 on:
   push:
-    branches: [diagnostic/cloak-isolation]
+    branches: [diagnostic/visible-controls]
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,5 +58,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Cloak-Isolation-x64
+          name: DeskCal-Visible-Controls-x64
           path: Windows/bin/Release/net48/

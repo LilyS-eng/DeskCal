@@ -1,11 +1,8 @@
-DeskCal 纯 WPF cloak 隔离实验（1.0.6 诊断基线）
-退出正在运行的 DeskCal，解压，普通双击 DeskCal.WpfDiagnostic.exe。冷启动流程与上轮一致。
-如需 ETW，先以管理员身份运行 Start-Capture.cmd，看到 READY 再普通双击 exe。采集窗口只覆盖两分钟应用运行时间；超时可优先回传完整应用日志。
+DeskCal 纯 WPF · 窗口保持可见对照
+退出其他 DeskCal，解压，普通双击 DeskCal.WpfDiagnostic.exe。每组都先用右下角手柄真实改变一次大小，确认 Acrylic 正常后按 Ctrl+Alt+9。保持同一背景，尽量不要移动窗口或点击窗口。观察外观后用 Ctrl+Alt+8 标记灰、Ctrl+Alt+9 标记正常。数字使用键盘上排。每组完成后才重新 resize。
 
-每组开始前确认 Acrylic 正常，如灰色就真人拖右下角恢复；按 Ctrl+Alt+9 标记起点。使用键盘上排数字；快捷键不可用时可在托盘“Acrylic 诊断”菜单标记。
-同一显示器、背景和位置下，托盘右键 → Cloak 对照实验，选择一项：
-A 原路径隐藏：应用 cloak → WPF Hide；单击托盘后 Show → Rendering → ContextIdle → DwmFlush → uncloak。
-B 跳过 cloak 隐藏：同样 Hide，再单击托盘 Show，保留相同布局、DwmFlush 和焦点流程；仅跳过两次主动 cloak 属性写入。
-C 仅 cloak：WPF 主窗口一直为 Visible；单击托盘后 DwmFlush → uncloak，不调用 Hide、Show、Activate 或 resize。
-三组都等同样短的时间再单击托盘。观察后先标记：灰色 Ctrl+Alt+8，正常 Ctrl+Alt+9，再做下一组。可倒序复测。
-退出用托盘“退出 DeskCal”。回传 %LOCALAPPDATA%\DeskCal\logs\acrylic-no-webview2-*.log 中本轮新文件；如采 ETW 则回传 results 中本轮 ZIP。
+D：Ctrl+Alt+D，仅记录一次对照操作。观察并标记。
+F：Ctrl+Alt+F，仅执行一次 DwmFlush。观察并标记。
+M：右键托盘图标打开菜单，先观察仍在屏幕上的 DeskCal，用快捷键标记。随后选择“M · 仅记录菜单选择”，主窗口不执行显示、隐藏或刷新。再次观察并标记。不要左键单击托盘图标（那是原有的隐藏操作）。若托盘图标在折叠区，可在实验前把它放到常显区。
+D、F 均在托盘菜单关闭时按。若没有测试记录，请检查快捷键冲突。可交换 D/F 顺序复测。确保桌面背景和菜单未完全遮住窗口。
+最后从托盘退出，回传 %LOCALAPPDATA%\DeskCal\logs 下本次最新 acrylic-no-webview2-*.log。可选 ETW：运行程序前以管理员身份启动 Start-Capture.cmd，等 READY，再普通双击 exe。采集器限两分钟；完整应用日志可独立回传。

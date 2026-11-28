@@ -73,11 +73,13 @@ namespace DeskCal
             Set(Cloak, ref value);
         }
 
+        public void Flush() => trace.Record("DwmFlush hr=" + DwmFlush().ToString("X8"));
+
         public void Present(bool skipUncloak = false)
         {
             // WPF has submitted the staged layout. The HWND remains composed
             // while cloaked, so DWM can process it before making it visible.
-            trace.Record("DwmFlush hr=" + DwmFlush().ToString("X8"));
+            Flush();
             if (skipUncloak)
             {
                 trace.Record("B skipped app uncloak");

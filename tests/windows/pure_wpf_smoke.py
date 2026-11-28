@@ -67,6 +67,18 @@ try:
     def records():
         return log.read_text(encoding='utf-8')
     wait(lambda: "DwmSet attr=13 requested=0 hr=00000000" in records())
+    # Verify the two global shortcuts while the same native window stays visible.
+    for key in "DF":
+        for vk in (0x11, 0x12, ord(key)):
+            u.keybd_event(vk, 0, 0, 0)
+        for vk in (ord(key), 0x12, 0x11):
+            u.keybd_event(vk, 0, 2, 0)
+        prefix = f"visible probe {key} "
+        wait(lambda: prefix + "end" in records())
+        section = records().split(prefix + "begin", 1)[1].split(prefix + "end", 1)[0]
+        assert section.count("DwmFlush hr=00000000") == int(key == "F")
+        assert not any(s in section for s in ("IsVisibleChanged", "DwmSet attr=13", "WM_SIZE "))
+        assert shown(h)
     for cycle in range(2):
         r = bounds(h)
         u.SetForegroundWindow(h)
