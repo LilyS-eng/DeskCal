@@ -1,8 +1,11 @@
-DeskCal 纯 WPF 图形跟踪（B 组同一程序）
-下载后若 ZIP 属性显示“解除锁定”，先解除锁定再解压。解压到普通可写目录。保持与 B 组相同的显示器、壁纸、缩放和电源设置。
-1. 托盘退出 DeskCal。右键 Start-Capture.cmd，以管理员身份运行。保持此窗口打开。只有采集器需要管理员权限。
-2. 看到 READY 后，从资源管理器普通双击 DeskCal.WpfDiagnostic.exe。请尽量在一分钟内完成两组测试。
-3. Ctrl+Alt+上排数字：冷启动灰按 1，已正常按 9。灰色时按 2，真实拖右下角，恢复按 3，仍灰按 8。
-4. × 隐藏，单击托盘显示。灰按 4，正常按 9。灰色时按 2，再拖右下角，恢复按 5，仍灰按 8。
-5. 从托盘退出。等采集窗口出现 RESULT，回传 results 下这次新生成的 ZIP。里面有同一进程的 .log、系统图形事件 .etl、启用的提供程序和采集状态。若报错，请保留本次目录和错误信息。
-ETW 涵盖系统图形活动，包括其他应用进程和窗口元数据。关闭不相关窗口可减小文件。每轮单独启动一个会话，等待启动和运行各限两分钟，ETL 上限 768 MB。
+DeskCal 纯 WPF cloak 隔离实验（1.0.6 诊断基线）
+退出正在运行的 DeskCal，解压，普通双击 DeskCal.WpfDiagnostic.exe。冷启动流程与上轮一致。
+如需 ETW，先以管理员身份运行 Start-Capture.cmd，看到 READY 再普通双击 exe。采集窗口只覆盖两分钟应用运行时间；超时可优先回传完整应用日志。
+
+每组开始前确认 Acrylic 正常，如灰色就真人拖右下角恢复；按 Ctrl+Alt+9 标记起点。使用键盘上排数字；快捷键不可用时可在托盘“Acrylic 诊断”菜单标记。
+同一显示器、背景和位置下，托盘右键 → Cloak 对照实验，选择一项：
+A 原路径隐藏：应用 cloak → WPF Hide；单击托盘后 Show → Rendering → ContextIdle → DwmFlush → uncloak。
+B 跳过 cloak 隐藏：同样 Hide，再单击托盘 Show，保留相同布局、DwmFlush 和焦点流程；仅跳过两次主动 cloak 属性写入。
+C 仅 cloak：WPF 主窗口一直为 Visible；单击托盘后 DwmFlush → uncloak，不调用 Hide、Show、Activate 或 resize。
+三组都等同样短的时间再单击托盘。观察后先标记：灰色 Ctrl+Alt+8，正常 Ctrl+Alt+9，再做下一组。可倒序复测。
+退出用托盘“退出 DeskCal”。回传 %LOCALAPPDATA%\DeskCal\logs\acrylic-no-webview2-*.log 中本轮新文件；如采 ETW 则回传 results 中本轮 ZIP。

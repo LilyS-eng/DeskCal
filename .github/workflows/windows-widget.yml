@@ -1,7 +1,7 @@
 name: Pure WPF Acrylic diagnostic
 on:
   push:
-    branches: [diagnostic/acrylic-etw]
+    branches: [diagnostic/cloak-isolation]
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,8 +52,11 @@ jobs:
           } finally {
             if ($job.State -eq 'Running') { Wait-Job $job -Timeout 125 | Out-Null }
           }
+      - name: Include capture tools and trial instructions
+        shell: powershell
+        run: Copy-Item diagnostics/etw/* Windows/bin/Release/net48/ -Force
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Browser-free-test-build
+          name: DeskCal-Cloak-Isolation-x64
           path: Windows/bin/Release/net48/

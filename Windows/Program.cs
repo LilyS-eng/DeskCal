@@ -41,6 +41,10 @@ namespace DeskCal
         private readonly WidgetPlacement placement;
         private WindowAppearance appearance;
         private readonly AcrylicTrace trace;
+        private enum Trial { None, A, B, C }
+        private Trial trial;
+        private int trialNumber;
+
         private const int GripHeight = 30;
         private const int CloseWidth = 34;
         private const int CloseHeight = 26;
@@ -178,11 +182,21 @@ namespace DeskCal
             menu.Items.Insert(1, hide);
             menu.Items.Insert(2, new Forms.ToolStripSeparator());
             menu.Items.Add(new Forms.ToolStripSeparator());
+            var experiments = new Forms.ToolStripMenuItem("Cloak 对照实验");
+            foreach (var item in new[] {
+                (Trial.A, "A · 原路径隐藏"),
+                (Trial.B, "B · 跳过 cloak 隐藏"),
+                (Trial.C, "C · 仅 cloak") })
+            {
+                experiments.DropDownItems.Add(item.Item2, null, (_, __) => BeginTrial(item.Item1));
+            }
+            menu.Items.Add(experiments);
             trace.Menu(menu);
             menu.Items.Add("退出 DeskCal", null, (_, __) => Exit());
             menu.Opening += (_, __) => {
-                show.Enabled = !placement.MainShown;
-                hide.Enabled = !placement.TrayHidden;
+                experiments.Enabled = placement.MainShown && trial == Trial.None && !needsReveal;
+                show.Enabled = !placement.MainShown || trial == Trial.C;
+                hide.Enabled = !placement.TrayHidden && trial != Trial.C;
             };
             tray = new Forms.NotifyIcon {
                 Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
@@ -210,15 +224,37 @@ namespace DeskCal
             Close();
         }
 
+        private void BeginTrial(Trial next)
+        {
+            if (trial != Trial.None || needsReveal || !placement.MainShown) return;
+            trial = next;
+            trialNumber++;
+            trace.Record($"TRIAL {trialNumber} {trial} begin");
+            if (trial == Trial.C)
+            {
+                appearance.Conceal();
+                return;
+            }
+            HideToTray();
+        }
+
+        private void EndTrial()
+        {
+            if (trial == Trial.None) return;
+            trace.Record($"TRIAL {trialNumber} {trial} end");
+            trial = Trial.None;
+        }
+
         private void ToggleVisibility()
         {
             trace.Record("tray toggle");
-            if (placement.MainShown) HideToTray();
+            if (placement.MainShown && trial != Trial.C) HideToTray();
             else Recover();
         }
 
         private void HideToTray()
         {
+            if (trial == Trial.C) return;
             trace.Record("tray hide begin");
             placement.HideToTray();
             ConcealMain();
@@ -236,7 +272,8 @@ namespace DeskCal
         {
             CancelReveal();
             needsReveal = true;
-            appearance.Conceal();
+            if (trial == Trial.B) trace.Record("B skipped app cloak");
+            else appearance.Conceal();
             trace.Record("before Hide");
             Hide();
             trace.Record("after Hide");
@@ -267,7 +304,7 @@ namespace DeskCal
                 awaitingFrame = false;
                 if (!IsVisible || closing) return;
                 trace.Record("ContextIdle before Present");
-                appearance.Present();
+                appearance.Present(skipUncloak: trial == Trial.B);
                 needsReveal = false;
                 if (focusOnReveal)
                 {
@@ -275,11 +312,19 @@ namespace DeskCal
                     Activate();
                     surface.Focus();
                 }
+                EndTrial();
             }));
         }
 
         private void Recover()
         {
+            if (trial == Trial.C)
+            {
+                trace.Record("C tray request: uncloak visible HWND");
+                appearance.Present();
+                EndTrial();
+                return;
+            }
             trace.Record("recover before PrepareShow");
             placement.PrepareShow();
             WindowState = WindowState.Normal;
