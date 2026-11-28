@@ -41,7 +41,8 @@ namespace DeskCal
         private readonly WidgetPlacement placement;
         private WindowAppearance appearance;
         private readonly AcrylicTrace trace;
-        private enum Trial { None, A, B, C }
+        private enum Trial { None, A, B, C, CNoFlush }
+        private bool CloakOnlyTrial => trial == Trial.C || trial == Trial.CNoFlush;
         private Trial trial;
         private int trialNumber;
 
@@ -202,7 +203,8 @@ namespace DeskCal
             foreach (var item in new[] {
                 (Trial.A, "A · 原路径隐藏"),
                 (Trial.B, "B · 跳过 cloak 隐藏"),
-                (Trial.C, "C · 仅 cloak") })
+                (Trial.C, "C1 · cloak + Flush"),
+                (Trial.CNoFlush, "C2 · cloak 无 Flush") })
             {
                 experiments.DropDownItems.Add(item.Item2, null, (_, __) => BeginTrial(item.Item1));
             }
@@ -214,8 +216,8 @@ namespace DeskCal
             menu.Items.Add("退出 DeskCal", null, (_, __) => Exit());
             menu.Opening += (_, __) => {
                 experiments.Enabled = placement.MainShown && trial == Trial.None && !needsReveal;
-                show.Enabled = !placement.MainShown || trial == Trial.C;
-                hide.Enabled = !placement.TrayHidden && trial != Trial.C;
+                show.Enabled = !placement.MainShown || CloakOnlyTrial;
+                hide.Enabled = !placement.TrayHidden && !CloakOnlyTrial;
             };
             tray = new Forms.NotifyIcon {
                 Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
@@ -249,7 +251,7 @@ namespace DeskCal
             trial = next;
             trialNumber++;
             trace.Record($"TRIAL {trialNumber} {trial} begin");
-            if (trial == Trial.C)
+            if (CloakOnlyTrial)
             {
                 appearance.Conceal();
                 return;
@@ -267,13 +269,13 @@ namespace DeskCal
         private void ToggleVisibility()
         {
             trace.Record("tray toggle");
-            if (placement.MainShown && trial != Trial.C) HideToTray();
+            if (placement.MainShown && !CloakOnlyTrial) HideToTray();
             else Recover();
         }
 
         private void HideToTray()
         {
-            if (trial == Trial.C) return;
+            if (CloakOnlyTrial) return;
             trace.Record("tray hide begin");
             placement.HideToTray();
             ConcealMain();
@@ -337,10 +339,11 @@ namespace DeskCal
 
         private void Recover()
         {
-            if (trial == Trial.C)
+            if (CloakOnlyTrial)
             {
                 trace.Record("C tray request: uncloak visible HWND");
-                appearance.Present();
+                if (trial == Trial.C) appearance.Flush();
+                appearance.Uncloak();
                 EndTrial();
                 return;
             }

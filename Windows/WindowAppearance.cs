@@ -85,6 +85,11 @@ namespace DeskCal
                 trace.Record("B skipped app uncloak");
                 return;
             }
+            Uncloak();
+        }
+
+        public void Uncloak()
+        {
             int value = 0;
             Set(Cloak, ref value);
         }
