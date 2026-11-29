@@ -31,11 +31,11 @@ namespace DeskCal
         private static readonly string[] markers = { "COLD_START_GRAY", "BEFORE_MANUAL_RESIZE",
             "MANUAL_RESIZE_ACRYLIC_OK", "TRAY_RESTORE_GRAY", "TRAY_RESIZE_ACRYLIC_OK",
             "EDGE_RESTORE_GRAY", "EDGE_RESIZE_ACRYLIC_OK", "OBSERVED_GRAY", "OBSERVED_ACRYLIC_OK" };
-        private static readonly char[] keys = "123456789D0JK".ToCharArray();
+        private static readonly char[] keys = "123456789D0JKLN".ToCharArray();
         private readonly bool[] registered = new bool[keys.Length];
         public event Action ControlProbe;
         public event Action RedrawProbe;
-        public event Action<bool> PixelProbe;
+        public event Action<char> PixelProbe;
 
         public AcrylicTrace(Window window, Grid surface)
         {
@@ -162,8 +162,8 @@ namespace DeskCal
                 int index = w.ToInt32() - FirstId;
                 if (index < markers.Length) Mark(markers[index]);
                 else if (keys[index] == '0') RedrawProbe?.Invoke();
-                else if (keys[index] == 'J' || keys[index] == 'K') PixelProbe?.Invoke(keys[index] == 'K');
-                else ControlProbe?.Invoke();
+                else if (keys[index] == 'D') ControlProbe?.Invoke();
+                else PixelProbe?.Invoke(keys[index]);
                 handled=true; return IntPtr.Zero;
             }
             string name;

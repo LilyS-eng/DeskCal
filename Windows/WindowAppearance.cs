@@ -76,22 +76,71 @@ namespace DeskCal
         private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
         private int sizeSequence;
 
-        public void ProbeSize(bool step)
+        private bool awaitingRender;
+
+        public void ProbeSize(char key)
         {
             var hwnd = source.Handle;
-            string label = $"pixel probe {++sizeSequence} {(step ? "K" : "J")}";
+            if (awaitingRender) { trace.Record($"pixel probe {key} skipped: N in progress"); return; }
+            string label = $"pixel probe {++sizeSequence} {key}";
             if (!GetWindowRect(hwnd, out var rect)) {
                 int error = Marshal.GetLastWin32Error();
                 trace.Record($"{label} aborted GetWindowRect error={error}");
                 return;
             }
             int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
-            int firstHeight = height + (step ? 1 : 0);
+            int firstHeight = height + (key == 'J' ? 0 : 1);
             // NOMOVE | NOZORDER | NOACTIVATE. Both calls carry an explicit size.
             const uint flags = 0x0002 | 0x0004 | 0x0010;
             trace.Record($"{label} begin outerPx={width}x{height} firstHeight={firstHeight}");
             bool first = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, firstHeight, flags);
             int firstError = first ? 0 : Marshal.GetLastWin32Error();
+            if (key == 'L' || key == 'N') {
+                trace.Record($"{label} first={first}/{firstError}");
+                if (!first || !GetWindowRect(hwnd, out var intermediate) ||
+                    intermediate.Bottom - intermediate.Top != firstHeight ||
+                    intermediate.Right - intermediate.Left != width) {
+                    trace.Record($"{label} aborted: intermediate size not reached");
+                    return;
+                }
+                if (key == 'L') {
+                    trace.Record($"{label} end held");
+                    return;
+                }
+
+                awaitingRender = true;
+                int sequence = sizeSequence;
+                void Cancel(object sender, DependencyPropertyChangedEventArgs args) {
+                    if (!window.IsVisible && awaitingRender) {
+                        awaitingRender = false;
+                        CompositionTarget.Rendering -= Frame;
+                        window.IsVisibleChanged -= Cancel;
+                        trace.Record($"{label} aborted: visibility changed");
+                    }
+                }
+                void Frame(object sender, EventArgs args) {
+                    CompositionTarget.Rendering -= Frame;
+                    trace.Record($"{label} WPF Rendering time={((RenderingEventArgs)args).RenderingTime}");
+                    window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                        new Action(() => {
+                            if (!awaitingRender || sequence != sizeSequence || window.Dispatcher.HasShutdownStarted) return;
+                            window.IsVisibleChanged -= Cancel;
+                            awaitingRender = false;
+                            if (!window.IsVisible || source.Handle != hwnd || !GetWindowRect(hwnd, out var now) ||
+                                !now.Equals(intermediate)) {
+                                trace.Record($"{label} aborted: HWND or geometry changed");
+                                return;
+                            }
+                            trace.Record($"{label} post-render dispatcher before restore");
+                            bool ok = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags);
+                            int error = ok ? 0 : Marshal.GetLastWin32Error();
+                            trace.Record($"{label} end restore={ok}/{error}");
+                        }));
+                }
+                window.IsVisibleChanged += Cancel;
+                CompositionTarget.Rendering += Frame;
+                return;
+            }
             // Deliberately no dispatch, layout, flush or frame wait between calls.
             bool restored = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags);
             int restoreError = restored ? 0 : Marshal.GetLastWin32Error();

@@ -112,6 +112,23 @@ try:
             assert sizes == [f"{(height << 16) | w:X}" for height in (h0+1, h0)], sizes
         else:
             assert " WM_SIZE " not in block
+    for number, key in enumerate("LN", 3):
+        rect = bounds(h)
+        for vk in (0x11, 0x12, ord(key)):
+            u.keybd_event(vk, 0, 0, 0)
+        for vk in (ord(key), 0x12, 0x11):
+            u.keybd_event(vk, 0, 2, 0)
+        prefix = f"pixel probe {number} {key} "
+        end = "end held" if key == "L" else "end restore=True/0"
+        wait(lambda: prefix + end in records())
+        block = records().split(prefix + "begin", 1)[1].split(prefix + end, 1)[0]
+        assert prefix + "first=True/0" in block
+        assert block.count(" WM_SIZE ") == (1 if key == "L" else 2)
+        if key == "N":
+            assert block.index(" WM_SIZE ") < block.index(prefix+"WPF Rendering") < block.index(prefix+"post-render dispatcher") < block.rindex(" WM_SIZE ")
+        else:
+            rect.bottom += 1
+        assert bytes(bounds(h)) == bytes(rect) and shown(h)
     for cycle in range(2):
         r = bounds(h)
         u.SetForegroundWindow(h)
