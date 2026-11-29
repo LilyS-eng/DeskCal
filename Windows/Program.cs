@@ -114,6 +114,10 @@ namespace DeskCal
                 if (closing || !IsVisible || needsReveal || trial != Trial.None || menu.Visible) return;
                 layout.RequestRedraw(trace);
             };
+            trace.PixelProbe += step => {
+                if (!closing && IsVisible && !needsReveal && trial == Trial.None && !menu.Visible && WindowState == WindowState.Normal)
+                    appearance.ProbeSize(step);
+            };
             PreviewKeyDown += (_, e) => {
                 if (e.Key != Key.F8 || Keyboard.Modifiers != ModifierKeys.None) return;
                 e.Handled = true;

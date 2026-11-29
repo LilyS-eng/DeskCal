@@ -1,8 +1,9 @@
-DeskCal 纯 WPF · 原尺寸整客户区重绘诊断
-退出旧程序，普通双击 DeskCal.WpfDiagnostic.exe。本轮不用启动 ETW。
-1. 真人拖右下角调整尺寸，确认 Acrylic 正常，按 Ctrl+Alt+9。
-2. 右键托盘 → Cloak 对照实验 → C2 · cloak 无 Flush，等约五秒，左键单击托盘恢复。确认灰色后按 Ctrl+Alt+8。
-3. 保持鼠标不动，不点窗口或托盘，按一次 Ctrl+Alt+0（键盘上排零）。程序请求含标题区域的整个根面板重新绘制一次。
-4. 正常按 Ctrl+Alt+9，仍灰按 Ctrl+Alt+8。请先做此次外观标记。
-5. 若仍灰，按 Ctrl+Alt+2，真人 resize 后再按 9 或 8（同样带 Ctrl+Alt）。从托盘退出。
-回传 %LOCALAPPDATA%\DeskCal\logs 下本次最新 acrylic-no-webview2-*.log。应用日志可证明 WPF 绘制回调发生，底层 Present 范围及 Reset 需 ETW 核验。
+DeskCal 纯 WPF · 原尺寸与 1px 往返诊断
+退出旧程序，普通双击 DeskCal.WpfDiagnostic.exe。本轮可只回传应用日志。
+每次：真人 resize 确认正常 → Ctrl+Alt+9 → 从托盘菜单选 C2（无 Flush），约五秒后单击托盘恢复 → 灰色按 Ctrl+Alt+8。
+在这个独立灰色起点只试一项，鼠标不动：
+J：Ctrl+Alt+J，原宽高连续提交两次。
+K：Ctrl+Alt+K，高度 +1 物理像素，立即恢复原高度。
+观察后正常按 Ctrl+Alt+9，灰按 Ctrl+Alt+8。若仍灰，按 Ctrl+Alt+2 后真人 resize 并标记结果。
+建议按 J、K、K、J 顺序各测两次，每次都重新建立 C2 灰色起点。若 C2 恢复已正常，该次不计。
+退出后回传 %LOCALAPPDATA%\DeskCal\logs 本轮最新 acrylic-no-webview2-*.log。输入用全局快捷键，无需点击诊断窗口。

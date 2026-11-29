@@ -67,6 +67,39 @@ namespace DeskCal
             SetWindowLong(hwnd, ExtendedStyle, GetWindowLong(hwnd, ExtendedStyle) | ToolWindow);
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+        private int sizeSequence;
+
+        public void ProbeSize(bool step)
+        {
+            var hwnd = source.Handle;
+            string label = $"pixel probe {++sizeSequence} {(step ? "K" : "J")}";
+            if (!GetWindowRect(hwnd, out var rect)) {
+                int error = Marshal.GetLastWin32Error();
+                trace.Record($"{label} aborted GetWindowRect error={error}");
+                return;
+            }
+            int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
+            int firstHeight = height + (step ? 1 : 0);
+            // NOMOVE | NOZORDER | NOACTIVATE. Both calls carry an explicit size.
+            const uint flags = 0x0002 | 0x0004 | 0x0010;
+            trace.Record($"{label} begin outerPx={width}x{height} firstHeight={firstHeight}");
+            bool first = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, firstHeight, flags);
+            int firstError = first ? 0 : Marshal.GetLastWin32Error();
+            // Deliberately no dispatch, layout, flush or frame wait between calls.
+            bool restored = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags);
+            int restoreError = restored ? 0 : Marshal.GetLastWin32Error();
+            trace.Record($"{label} returned first={first}/{firstError} restore={restored}/{restoreError}");
+            window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle,
+                new Action(() => trace.Record($"{label} end idle")));
+        }
+
         public void Conceal()
         {
             int value = 1;

@@ -96,6 +96,22 @@ try:
         assert interval.count(stage) == 1
     assert not any(s in interval for s in ("WM_SIZE ", "IsVisibleChanged", "DwmSet attr=", "DwmFlush"))
     assert bytes(before) == bytes(bounds(h)) and shown(h)
+    for number, key in enumerate("JK", 1):
+        for vk in (0x11, 0x12, ord(key)):
+            u.keybd_event(vk, 0, 0, 0)
+        for vk in (ord(key), 0x12, 0x11):
+            u.keybd_event(vk, 0, 2, 0)
+        prefix = f"pixel probe {number} {key} "
+        wait(lambda: prefix + "end idle" in records())
+        block = records().split(prefix + "begin", 1)[1].split(prefix + "end idle", 1)[0]
+        assert prefix + "returned first=True/0 restore=True/0" in block
+        assert bytes(bounds(h)) == bytes(before)
+        if key == "K":
+            w, h0 = before.right-before.left, before.bottom-before.top
+            sizes = [line.split(" l=")[1].split()[0] for line in block.splitlines() if " WM_SIZE " in line]
+            assert sizes == [f"{(height << 16) | w:X}" for height in (h0+1, h0)], sizes
+        else:
+            assert " WM_SIZE " not in block
     for cycle in range(2):
         r = bounds(h)
         u.SetForegroundWindow(h)

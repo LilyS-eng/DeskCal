@@ -1,7 +1,7 @@
 name: Pure WPF Acrylic diagnostic
 on:
   push:
-    branches: [diagnostic/full-client-redraw]
+    branches: [diagnostic/pixel-roundtrip]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,5 +61,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Full-Client-Redraw-x64
+          name: DeskCal-Pixel-Roundtrip-x64
           path: Windows/bin/Release/net48/
