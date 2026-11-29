@@ -85,6 +85,17 @@ try:
         assert section.count("DwmFlush hr=00000000") == int(key == "F")
         assert not any(s in section for s in ("IsVisibleChanged", "DwmSet attr=13", "WM_SIZE "))
         assert shown(h)
+    before = bounds(h)
+    for vk in (0x11, 0x12, ord("0")):
+        u.keybd_event(vk, 0, 0, 0)
+    for vk in (ord("0"), 0x12, 0x11):
+        u.keybd_event(vk, 0, 2, 0)
+    wait(lambda: "full redraw 1 end" in records())
+    interval = records().split("full redraw 1 begin")[1].split("full redraw 1 end")[0]
+    for stage in ("request InvalidateVisual", "root OnRender", "WPF Rendering"):
+        assert interval.count(stage) == 1
+    assert not any(s in interval for s in ("WM_SIZE ", "IsVisibleChanged", "DwmSet attr=", "DwmFlush"))
+    assert bytes(before) == bytes(bounds(h)) and shown(h)
     for cycle in range(2):
         r = bounds(h)
         u.SetForegroundWindow(h)

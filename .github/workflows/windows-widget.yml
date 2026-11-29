@@ -1,7 +1,7 @@
 name: Pure WPF Acrylic diagnostic
 on:
   push:
-    branches: [diagnostic/cloaked-flush]
+    branches: [diagnostic/full-client-redraw]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,5 +61,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Cloaked-Flush-x64
+          name: DeskCal-Full-Client-Redraw-x64
           path: Windows/bin/Release/net48/

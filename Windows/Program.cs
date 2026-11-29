@@ -92,7 +92,7 @@ namespace DeskCal
                     if (placement.AfterDrag()) HideToEdge();
                 }
             };
-            var layout = new DockPanel();
+            var layout = new ProbePanel { Background = Brushes.Transparent };
             DockPanel.SetDock(header, Dock.Top);
             layout.Children.Add(header);
             layout.Children.Add(surface);
@@ -110,6 +110,10 @@ namespace DeskCal
                 trace.Record($"visible probe {probe} end");
             }
             trace.ControlProbe += () => RunVisibleProbe(false);
+            trace.RedrawProbe += () => {
+                if (closing || !IsVisible || needsReveal || trial != Trial.None || menu.Visible) return;
+                layout.RequestRedraw(trace);
+            };
             PreviewKeyDown += (_, e) => {
                 if (e.Key != Key.F8 || Keyboard.Modifiers != ModifierKeys.None) return;
                 e.Handled = true;
@@ -128,6 +132,7 @@ namespace DeskCal
             Closed += (_, __) =>
             {
                 closing = true;
+                layout.CancelProbe();
                 CancelReveal();
                 placement.Dispose();
                 Application.Current.SessionEnding -= EndSession;
@@ -135,6 +140,58 @@ namespace DeskCal
                 menu.Dispose();
                 trace.Dispose();
             };
+        }
+
+        // Panel.OnRender records a transparent rectangle over the whole RenderSize,
+        // including the header. Keep the brush constant across all observations.
+        private sealed class ProbePanel : DockPanel
+        {
+            private AcrylicTrace pending;
+            private int sequence;
+            private bool painted;
+
+            public void RequestRedraw(AcrylicTrace trace)
+            {
+                if (pending != null) return;
+                pending = trace;
+                sequence++;
+                painted = false;
+                Log("begin");
+                CompositionTarget.Rendering += Frame;
+                Log("request InvalidateVisual");
+                InvalidateVisual();
+            }
+
+            private void Log(string stage) => pending.Record(
+                $"full redraw {sequence} {stage} rootDIP={RenderSize} qpc={System.Diagnostics.Stopwatch.GetTimestamp()}");
+
+            protected override void OnRender(DrawingContext dc)
+            {
+                base.OnRender(dc);
+                if (pending == null) return;
+                painted = true;
+                Log("root OnRender");
+            }
+
+            private void Frame(object sender, EventArgs e)
+            {
+                if (!painted) return;
+                CompositionTarget.Rendering -= Frame;
+                Log("WPF Rendering");
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => {
+                    if (pending == null) return;
+                    Log("end dispatcher idle; native Present unverified");
+                    pending = null;
+                }));
+            }
+
+            public void CancelProbe()
+            {
+                if (pending == null) return;
+                CompositionTarget.Rendering -= Frame;
+                Log("cancel");
+                pending = null;
+            }
         }
 
         private static ControlTemplate CloseButtonTemplate()
