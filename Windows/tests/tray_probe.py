@@ -22,9 +22,12 @@ def size(h):
 app = subprocess.Popen([sys.argv[1]])
 control = None
 try:
+    log = wait(lambda: next((Path(sys.argv[1]).resolve().parent/"logs").glob(f"*-{app.pid}.log"), None), "startup log")
+    assert "startup prototype=tray-R2" in log.read_text()
     h = wait(lambda: find(None, 'DeskCal 1.0.6'), 'widget', 90)
     wait(lambda: presented(h), 'cold reveal', 120)
-    log = next((Path(os.environ['LOCALAPPDATA'])/'DeskCal-TrayPrototype'/'logs').glob(f'*-{app.pid}.log'))
+    for letter in "RTB":
+        assert f"hotkey {letter}=True" in log.read_text()
     control = subprocess.Popen([sys.executable, '-c', "import ctypes; ctypes.windll.user32.MessageBoxW(0,'focus','Tray focus control',0)"])
     other = wait(lambda: find(None, 'Tray focus control'), 'other window')
     initial = size(h)
@@ -37,8 +40,11 @@ try:
         wait(lambda: f'trial={number} +1 accepted=True' in log.read_text(), 'probe step')
         assert size(h) == (initial[0], initial[1]+1)
         assert active() == (h if letter == 'T' else other)
+        if letter == 'T':
+            assert u.SetWindowPos(h, 0, 0, 0, initial[0]+7, initial[1]+9, 0x16)
         chord('R')
         wait(lambda: size(h) == initial, 'restored size')
+        wait(lambda: f'trial={number} restore original verified=True' in log.read_text(), 'readback')
         assert active() == (h if letter == 'T' else other)
 except Exception:
     print(window_texts(app.pid), flush=True)

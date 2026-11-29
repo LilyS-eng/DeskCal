@@ -18,15 +18,20 @@ namespace DeskCal
         [STAThread]
         public static void Main()
         {
+            StreamWriter startup;
+            try { startup = TrayRecoveryProbe.OpenLog(); }
+            catch (IOException e) { MessageBox.Show(e.Message, "DeskCal 托盘诊断日志"); return; }
+            using (startup)
             using (var mutex = new Mutex(true, @"Local\DeskCal.Windows.Widget", out bool first))
             {
                 if (!first)
                 {
+                    startup.WriteLine("startup blocked: existing instance");
                     MessageBox.Show("DeskCal 已经在运行。请先从系统托盘退出正在运行的版本。", "DeskCal");
                     return;
                 }
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-                app.Run(new Widget());
+                app.Run(new Widget(startup));
             }
         }
     }
@@ -55,7 +60,7 @@ namespace DeskCal
         private const int CloseWidth = 34;
         private const int CloseHeight = 26;
 
-        public Widget()
+        public Widget(StreamWriter startup)
         {
             Title = "DeskCal 1.0.6";
             Width = 620;
@@ -110,7 +115,7 @@ namespace DeskCal
 
             SourceInitialized += (_, __) => {
                 appearance = new WindowAppearance(this);
-                probe = new TrayRecoveryProbe(this, Path.Combine(dataDir, "logs"), background => {
+                probe = new TrayRecoveryProbe(this, startup, background => {
                     if (!placement.TrayHidden || IsVisible || closing) { probe.Record("show hotkey skipped"); return; }
                     passive = background;
                     Recover();
@@ -218,6 +223,9 @@ namespace DeskCal
                 menu.Items.Insert(1, hide);
                 menu.Items.Insert(2, new Forms.ToolStripSeparator());
                 menu.Items.Add(new Forms.ToolStripSeparator());
+                menu.Items.Add("诊断 · 打开本次日志所在文件夹", null, (_, __) => probe.ShowLog());
+                menu.Items.Add("诊断 · R 还原本轮 +1px", null, (_, __) => probe.Restore());
+                menu.Items.Add("诊断 · 恢复本次启动尺寸", null, (_, __) => probe.RestoreStartup());
                 menu.Items.Add("退出 DeskCal", null, (_, __) => Exit());
                 menu.Opening += (_, __) => {
                     show.Enabled = !placement.MainShown;
@@ -225,7 +233,7 @@ namespace DeskCal
                 };
                 tray = new Forms.NotifyIcon {
                     Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
-                    Text = "DeskCal 1.0.6", ContextMenuStrip = menu, Visible = true
+                    Text = "DeskCal 托盘诊断 · R2", ContextMenuStrip = menu, Visible = true
                 };
                 tray.MouseClick += (_, e) => {
                     if (e.Button == Forms.MouseButtons.Left) ToggleVisibility();
@@ -308,6 +316,7 @@ namespace DeskCal
                 if (!IsVisible || closing) return;
                 appearance.Present();
                 needsReveal = false;
+                probe.CaptureStartup();
                 if (focusOnReveal)
                 {
                     focusOnReveal = false;

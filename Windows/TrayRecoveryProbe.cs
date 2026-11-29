@@ -32,19 +32,58 @@ namespace DeskCal
         private readonly bool[] registered = new bool[Keys.Length];
         private readonly Action<bool> show;
         private Rect? original;
+        private Rect? startupRect;
+        private static string Dimensions(Rect r) => $"{r.Right-r.Left}x{r.Bottom-r.Top}";
+        private static string LogPath(StreamWriter writer) => ((FileStream)writer.BaseStream).Name;
+        public static StreamWriter OpenLog()
+        {
+            string name = $"tray-recovery-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Process.GetCurrentProcess().Id}.log";
+            var errors = new System.Collections.Generic.List<string>();
+            foreach (string dir in new[] {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"logs"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskCal-TrayPrototype","logs"),
+                Path.Combine(Path.GetTempPath(),"DeskCal-TrayPrototype","logs") }) {
+                try {
+                    Directory.CreateDirectory(dir);
+                    var writer = new StreamWriter(Path.Combine(dir,name)) { AutoFlush = true };
+                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=tray-R2 path={LogPath(writer)}");
+                    foreach (var error in errors) writer.WriteLine(error);
+                    return writer;
+                } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                    errors.Add(dir+"  "+e.Message);
+                }
+            }
+            throw new IOException("无法创建诊断日志：" + Environment.NewLine + string.Join(Environment.NewLine,errors));
+        }
+        public void ShowLog()
+        {
+            Process.Start("explorer.exe", "/select,\"" + LogPath(log) + "\"");
+        }
+        public void CaptureStartup()
+        {
+            if (!startupRect.HasValue && GetWindowRect(source.Handle,out var rect)) {
+                startupRect=rect;
+                Record("startup size saved="+Dimensions(rect));
+            }
+        }
+        public void RestoreStartup()
+        {
+            if (!startupRect.HasValue || !window.IsVisible) return;
+            var r=startupRect.Value;
+            if (RestoreTarget(r,"startup size")) original=null;
+        }
         private int trial;
-        public TrayRecoveryProbe(Window window, string dir, Action<bool> show)
+        public TrayRecoveryProbe(Window window, StreamWriter writer, Action<bool> show)
         {
             this.window = window;
             this.show = show;
             source = (HwndSource)PresentationSource.FromVisual(window);
-            Directory.CreateDirectory(dir);
-            log = new StreamWriter(Path.Combine(dir, $"tray-recovery-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Process.GetCurrentProcess().Id}.log")) { AutoFlush = true };
+            log = writer;
             source.AddHook(Hook);
             for(int i=0;i<Keys.Length;i++) {
                 registered[i]=RegisterHotKey(source.Handle, FirstId+i, i<2 ? 0x4003u : 0x4007u, Keys[i]);
                 int error=registered[i]?0:Marshal.GetLastWin32Error();
-                Record($"hotkey {Keys[i]}={registered[i]} error={error}");
+                Record($"hotkey {Keys[i]}={registered[i]} chord=Ctrl+Alt+{(i<2 ? "" : "Shift+")}{Keys[i]} error={error}");
             }
         }
         public void Begin(string mode) { trial++; Record("before Show mode="+mode); }
@@ -63,6 +102,7 @@ namespace DeskCal
             if(msg==5 || msg==6 || msg==0x1c) Record($"msg=0x{msg:X} w={w.ToInt64():X}");
             if(msg==0x312 && w.ToInt64()>=FirstId && w.ToInt64()<FirstId+Keys.Length) {
                 char key=Keys[w.ToInt32()-FirstId];
+                Record("hotkey received="+key);
                 if(key=='R') Restore();
                 else if(key=='T' || key=='B') show(key=='B');
                 else Record(key=='8'?"OBSERVED_GRAY":"OBSERVED_ACRYLIC_OK");
@@ -82,25 +122,38 @@ namespace DeskCal
             if(original.HasValue || !window.IsVisible || (passive ? window.IsActive || GetForegroundWindow()==source.Handle : !IsForeground) ||
                !GetWindowRect(source.Handle,out var rect)) { Record("+1 skipped"); return; }
             int w=rect.Right-rect.Left, h=rect.Bottom-rect.Top;
-            if(Size(w,h+1,"+1") && GetWindowRect(source.Handle,out var now) &&
-               now.Bottom-now.Top==h+1 && now.Right-now.Left==w) original=rect;
+            original=rect;
+            Record("trial baseline saved="+Dimensions(rect));
+            if (!Size(w,h+1,"+1")) { original=null; return; }
+            bool held = GetWindowRect(source.Handle,out var now) && now.Right-now.Left==w && now.Bottom-now.Top==h+1;
+            Record("+1 verified="+held+" actual="+Dimensions(now));
+        }
+        private bool RestoreTarget(Rect target,string reason)
+        {
+            Record(reason+" target="+Dimensions(target));
+            if (!Size(target.Right-target.Left,target.Bottom-target.Top,reason)) return false;
+            bool ok=GetWindowRect(source.Handle,out var actual) && Dimensions(actual)==Dimensions(target);
+            Record(reason+" verified="+ok+" actual="+Dimensions(actual));
+            return ok;
         }
         public void Restore()
         {
             if(!original.HasValue) { Record("restore skipped: no held step"); return; }
-            var r=original.Value;
-            int w=r.Right-r.Left, h=r.Bottom-r.Top;
-            if(!GetWindowRect(source.Handle,out var now) || now.Right-now.Left!=w || now.Bottom-now.Top!=h+1) {
-                original=null; Record("restore skipped: geometry changed"); return;
-            }
-            if(Size(w,h,"restore original")) original=null;
+            if(RestoreTarget(original.Value,"restore original")) original=null;
         }
-        public void BeforeHide() { if(original.HasValue) Restore(); }
+        public void BeforeHide()
+        {
+            if(!original.HasValue) return;
+            var r=original.Value;
+            if(GetWindowRect(source.Handle,out var now) && now.Right-now.Left==r.Right-r.Left &&
+                now.Bottom-now.Top==r.Bottom-r.Top+1) Restore();
+            else { original=null; Record("before Hide: keeping user size"); }
+        }
         public void Dispose()
         {
             source.RemoveHook(Hook);
             for(int i=0;i<Keys.Length;i++) if(registered[i]) UnregisterHotKey(source.Handle,FirstId+i);
-            log.Dispose();
+            Record("closed");
         }
     }
 }
