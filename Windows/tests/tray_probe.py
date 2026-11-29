@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from input_smoke import active, api, find, foreground, key, post, presented, rect, u, visible, wait
+from input_smoke import window_texts, active, api, find, foreground, key, post, presented, rect, u, visible, wait
 
 def chord(letter):
     keys = [0x11, 0x12, 0x10, ord(letter)]
@@ -40,6 +40,11 @@ try:
         chord('R')
         wait(lambda: size(h) == initial, 'restored size')
         assert active() == (h if letter == 'T' else other)
+except Exception:
+    print(window_texts(app.pid), flush=True)
+    for f in (Path(os.environ["LOCALAPPDATA"])/"DeskCal-TrayPrototype"/"logs").glob(f"*-{app.pid}.log"):
+        print(f.read_text()[-4000:])
+    raise
 finally:
     if control: control.terminate()
     app.terminate()
