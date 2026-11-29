@@ -1,0 +1,46 @@
+"""Exercise the prototype on an isolated desktop using actual top-level HWNDs."""
+import ctypes as C
+from ctypes import wintypes as W
+import os
+from pathlib import Path
+import subprocess
+import sys
+from input_smoke import active, api, find, foreground, key, post, presented, rect, u, visible, wait
+
+def chord(letter):
+    keys = [0x11, 0x12, 0x10, ord(letter)]
+    for vk in keys:
+        key(vk, 0, 0, 0)
+    for vk in reversed(keys):
+        key(vk, 0, 2, 0)
+
+def size(h):
+    r = W.RECT()
+    assert rect(h, C.byref(r))
+    return r.right, r.bottom
+
+app = subprocess.Popen([sys.argv[1]])
+control = None
+try:
+    h = wait(lambda: find(None, 'DeskCal 1.0.6'), 'widget', 90)
+    wait(lambda: presented(h), 'cold reveal', 120)
+    log = next((Path(os.environ['LOCALAPPDATA'])/'DeskCal-TrayPrototype'/'logs').glob(f'*-{app.pid}.log'))
+    control = subprocess.Popen([sys.executable, '-c', "import ctypes; ctypes.windll.user32.MessageBoxW(0,'focus','Tray focus control',0)"])
+    other = wait(lambda: find(None, 'Tray focus control'), 'other window')
+    initial = size(h)
+    for number, letter in enumerate(('T', 'B'), 1):
+        assert post(h, 0x10, 0, 0)
+        wait(lambda: not visible(h), 'tray hidden')
+        foreground(other)
+        wait(lambda: active() == other, 'external foreground')
+        chord(letter)
+        wait(lambda: f'trial={number} +1 accepted=True' in log.read_text(), 'probe step')
+        assert size(h) == (initial[0], initial[1]+1)
+        assert active() == (h if letter == 'T' else other)
+        chord('R')
+        wait(lambda: size(h) == initial, 'restored size')
+        assert active() == (h if letter == 'T' else other)
+finally:
+    if control: control.terminate()
+    app.terminate()
+    app.wait()
