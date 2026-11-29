@@ -1,8 +1,8 @@
 DeskCal 纯 WPF 诊断 · 中间尺寸
 退出旧程序，解压后运行 DeskCal.WpfDiagnostic.exe。
 每轮：真人 resize 确认正常并按 Ctrl+Alt+9 → 执行托盘 C2，按原流程恢复 → 确认灰并按 Ctrl+Alt+8。
-在独立灰色起点只做一项，建议 L、N、N、L：
-Ctrl+Alt+L：高度增加 1 个物理像素并保持；标记外观前不要改回。
+只补测 L 两轮，每轮重新建立 C2 灰色起点。
+Ctrl+Alt+Shift+L（或托盘菜单“L · 高度 +1px 并保持”，每轮只用一个入口）：高度增加 1 个物理像素并保持；标记外观前不要改回。
 Ctrl+Alt+N：高度增加 1 个物理像素，等待 WPF Rendering 回调返回，在后续 Dispatcher 回调恢复原高度。
 窗口保持静止；观察最终外观，正常按 Ctrl+Alt+9，灰按 Ctrl+Alt+8。若曾短暂恢复又变灰，请另行说明。
 仍灰时先按 Ctrl+Alt+2，再真人 resize，并标记恢复结果。

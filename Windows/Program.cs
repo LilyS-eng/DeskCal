@@ -114,10 +114,16 @@ namespace DeskCal
                 if (closing || !IsVisible || needsReveal || trial != Trial.None || menu.Visible) return;
                 layout.RequestRedraw(trace);
             };
-            trace.PixelProbe += step => {
+            void RunPixelProbe(char step) {
                 if (!closing && IsVisible && !needsReveal && trial == Trial.None && !menu.Visible && WindowState == WindowState.Normal)
                     appearance.ProbeSize(step);
-            };
+                else trace.Record($"pixel probe {step} skipped: window not ready");
+            }
+            trace.PixelProbe += RunPixelProbe;
+            menu.Items.Add("L · 高度 +1px 并保持", null, (_, __) => {
+                trace.Record("L requested via tray");
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => RunPixelProbe('L')));
+            });
             PreviewKeyDown += (_, e) => {
                 if (e.Key != Key.F8 || Keyboard.Modifiers != ModifierKeys.None) return;
                 e.Handled = true;

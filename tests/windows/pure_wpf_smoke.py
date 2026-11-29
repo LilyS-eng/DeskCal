@@ -134,9 +134,11 @@ try:
         wait(lambda: shown(h))
     for number, key in enumerate("LN", 3):
         rect = bounds(h)
-        for vk in (0x11, 0x12, ord(key)):
+        chord = (0x11, 0x12, 0x10, ord(key)) if key == "L" else (0x11, 0x12, ord(key))
+        assert f"{key}=True(" in records()
+        for vk in chord:
             u.keybd_event(vk, 0, 0, 0)
-        for vk in (ord(key), 0x12, 0x11):
+        for vk in reversed(chord):
             u.keybd_event(vk, 0, 2, 0)
         prefix = f"pixel probe {number} {key} "
         end = "end held" if key == "L" else "end restore=True/0"

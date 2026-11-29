@@ -20,10 +20,15 @@ try {
         $item[0].PerformClick()
         $type.GetMethod('ToggleVisibility',$flags).Invoke($window,@())
     }
+    $hold = @($menu.Items | Where-Object { $_.Text -like 'L *' })
+    if ($hold.Count -ne 1) { throw 'Missing L fallback' }
+    $hold[0].PerformClick()
+    $window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
 } finally {
     $type.GetMethod('Exit',$flags).Invoke($window,@())
 }
 $log = Get-Content -Raw (Get-ChildItem "$env:LOCALAPPDATA/DeskCal/logs/*-$PID.log" | Select-Object -Last 1).FullName
+if ($log -notmatch 'pixel probe 1 L end held') { throw 'Menu did not run L' }
 foreach ($entry in @('1 C','2 CNoFlush')) {
     $trial = [regex]::Match($log,"(?s)TRIAL $entry begin.*?TRIAL $entry end").Value
     $writes = [regex]::Matches($trial,'DwmSet attr=13 requested=(\d) hr=00000000')

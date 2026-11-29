@@ -57,9 +57,15 @@ namespace DeskCal
             window.SourceInitialized += (_, __) => {
                 source = (HwndSource)PresentationSource.FromVisual(window);
                 source.AddHook(Hook);
-                for (int i = 0; i < keys.Length; i++)
-                    registered[i] = RegisterHotKey(source.Handle, FirstId + i, 0x4003, keys[i]);
-                Record("SourceInitialized hotkeys=" + string.Join(",", registered));
+                var results = new string[keys.Length];
+                for (int i = 0; i < keys.Length; i++) {
+                    bool shift = keys[i] == 'L';
+                    registered[i] = RegisterHotKey(source.Handle, FirstId + i, shift ? 0x4007u : 0x4003u, keys[i]);
+                    int error = registered[i] ? 0 : Marshal.GetLastWin32Error();
+                    string chord = shift ? "Ctrl+Alt+Shift+" : "Ctrl+Alt+";
+                    results[i] = $"{keys[i]}={registered[i]}({chord}{keys[i]},win32={error})";
+                }
+                Record("SourceInitialized hotkeys=" + string.Join(" ", results));
             };
             window.Loaded += (_, __) => Record("Loaded");
             window.ContentRendered += (_, __) => Record("ContentRendered");
@@ -95,7 +101,7 @@ namespace DeskCal
         [StructLayout(LayoutKind.Sequential)]
         private struct Pos { public IntPtr Window,After; public int X,Y,W,H; public uint Flags; }
         private delegate bool Each(IntPtr h, IntPtr arg);
-        [DllImport("user32")] private static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
+        [DllImport("user32", SetLastError=true)] private static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
         [DllImport("user32")] private static extern bool UnregisterHotKey(IntPtr h,int id);
         [DllImport("user32")] private static extern bool GetWindowRect(IntPtr h,out Rect r);
         [DllImport("user32")] private static extern bool GetClientRect(IntPtr h,out Rect r);
