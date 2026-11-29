@@ -109,6 +109,17 @@ namespace DeskCal
                 if (flush) appearance.Flush();
                 trace.Record($"visible probe {probe} end");
             }
+            trace.ActivationProbe += () => {
+                if (closing || !IsVisible || needsReveal || trial != Trial.None || menu.Visible ||
+                    WindowState != WindowState.Normal || IsActive) {
+                    trace.Record("P skipped: window already active or not ready");
+                    return;
+                }
+                trace.Record("P begin Activate");
+                bool accepted = Activate();
+                trace.Record($"P returned accepted={accepted}");
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => trace.Record("P end idle")));
+            };
             trace.ControlProbe += () => RunVisibleProbe(false);
             trace.RedrawProbe += () => {
                 if (closing || !IsVisible || needsReveal || trial != Trial.None || menu.Visible) return;

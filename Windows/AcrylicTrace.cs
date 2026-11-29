@@ -31,8 +31,9 @@ namespace DeskCal
         private static readonly string[] markers = { "COLD_START_GRAY", "BEFORE_MANUAL_RESIZE",
             "MANUAL_RESIZE_ACRYLIC_OK", "TRAY_RESTORE_GRAY", "TRAY_RESIZE_ACRYLIC_OK",
             "EDGE_RESTORE_GRAY", "EDGE_RESIZE_ACRYLIC_OK", "OBSERVED_GRAY", "OBSERVED_ACRYLIC_OK" };
-        private static readonly char[] keys = "123456789D0JKLN".ToCharArray();
+        private static readonly char[] keys = "123456789D0JKLNP".ToCharArray();
         private readonly bool[] registered = new bool[keys.Length];
+        public event Action ActivationProbe;
         public event Action ControlProbe;
         public event Action RedrawProbe;
         public event Action<char> PixelProbe;
@@ -59,7 +60,7 @@ namespace DeskCal
                 source.AddHook(Hook);
                 var results = new string[keys.Length];
                 for (int i = 0; i < keys.Length; i++) {
-                    bool shift = keys[i] == 'L';
+                    bool shift = keys[i] == 'L' || keys[i] == 'P';
                     registered[i] = RegisterHotKey(source.Handle, FirstId + i, shift ? 0x4007u : 0x4003u, keys[i]);
                     int error = registered[i] ? 0 : Marshal.GetLastWin32Error();
                     string chord = shift ? "Ctrl+Alt+Shift+" : "Ctrl+Alt+";
@@ -105,6 +106,7 @@ namespace DeskCal
         [DllImport("user32")] private static extern bool UnregisterHotKey(IntPtr h,int id);
         [DllImport("user32")] private static extern bool GetWindowRect(IntPtr h,out Rect r);
         [DllImport("user32")] private static extern bool GetClientRect(IntPtr h,out Rect r);
+        [DllImport("user32")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32")] private static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32")] private static extern bool GetWindowPlacement(IntPtr h,ref Placement p);
         [DllImport("user32")] private static extern bool EnumChildWindows(IntPtr h,Each each,IntPtr arg);
@@ -147,7 +149,8 @@ namespace DeskCal
                     var p = new Placement { Length = Marshal.SizeOf(typeof(Placement)) };
                     bool got = GetWindowPlacement(h,ref p);
                     int comp = DwmIsCompositionEnabled(out bool enabled);
-                    b.Append($" | {Native(h)} dpi={GetDpiForWindow(h)} placement={got}/{p.Flags}/{p.Show}/{p.Normal} composition={comp:X8}/{enabled}");
+                    var foreground = GetForegroundWindow();
+                    b.Append($" | {Native(h)} foreground={H(foreground)} foregroundMatches={foreground == h} dpi={GetDpiForWindow(h)} placement={got}/{p.Flags}/{p.Show}/{p.Normal} composition={comp:X8}/{enabled}");
                     foreach (int a in new[]{14,20,33,38}) {
                         int hr = DwmGetWindowAttribute(h,a,out int v,4);
                         b.Append($" attr{a}={hr:X8}/").Append(hr == 0 ? v.ToString() : "?");
@@ -169,6 +172,7 @@ namespace DeskCal
                 if (index < markers.Length) Mark(markers[index]);
                 else if (keys[index] == '0') RedrawProbe?.Invoke();
                 else if (keys[index] == 'D') ControlProbe?.Invoke();
+                else if (keys[index] == 'P') ActivationProbe?.Invoke();
                 else PixelProbe?.Invoke(keys[index]);
                 handled=true; return IntPtr.Zero;
             }

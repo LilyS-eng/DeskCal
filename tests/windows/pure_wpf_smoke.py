@@ -132,6 +132,27 @@ try:
             for msg in (0x201, 0x202):
                 u.PostMessageW(t, 0x800, 0, msg)
         wait(lambda: shown(h))
+    # Give a separate process foreground ownership. No click on DeskCal before L.
+    other = subprocess.Popen([sys.executable, "-c", "import ctypes; ctypes.windll.user32.MessageBoxW(0,'control','DeskCal foreground control',0)"])
+    try:
+        control = wait(lambda: u.FindWindowW(None, "DeskCal foreground control"))
+        u.SetForegroundWindow(control)
+        wait(lambda: u.GetForegroundWindow() == control)
+        original = bounds(h)
+        chord = (0x11, 0x12, 0x10, ord("P"))
+        for vk in chord:
+            u.keybd_event(vk, 0, 0, 0)
+        for vk in reversed(chord):
+            u.keybd_event(vk, 0, 2, 0)
+        wait(lambda: "P end idle" in records())
+        block = records().split("P begin Activate", 1)[1].split("P end idle", 1)
+        assert "foregroundMatches=False" in block[0].splitlines()[0]
+        assert "foregroundMatches=True" in block[1].splitlines()[0]
+        assert "P returned accepted=True" in block[0] and " WM_SIZE " not in block[0]
+        assert bytes(original) == bytes(bounds(h)) and u.GetForegroundWindow() == h
+    finally:
+        other.terminate()
+        other.wait()
     for number, key in enumerate("LN", 3):
         rect = bounds(h)
         chord = (0x11, 0x12, 0x10, ord(key)) if key == "L" else (0x11, 0x12, ord(key))

@@ -1,9 +1,8 @@
-DeskCal 纯 WPF 诊断 · 中间尺寸
-退出旧程序，解压后运行 DeskCal.WpfDiagnostic.exe。
-每轮：真人 resize 确认正常并按 Ctrl+Alt+9 → 执行托盘 C2，按原流程恢复 → 确认灰并按 Ctrl+Alt+8。
-只补测 L 两轮，每轮重新建立 C2 灰色起点。
-Ctrl+Alt+Shift+L（或托盘菜单“L · 高度 +1px 并保持”，每轮只用一个入口）：高度增加 1 个物理像素并保持；标记外观前不要改回。
-Ctrl+Alt+N：高度增加 1 个物理像素，等待 WPF Rendering 回调返回，在后续 Dispatcher 回调恢复原高度。
-窗口保持静止；观察最终外观，正常按 Ctrl+Alt+9，灰按 Ctrl+Alt+8。若曾短暂恢复又变灰，请另行说明。
-仍灰时先按 Ctrl+Alt+2，再真人 resize，并标记恢复结果。
-退出后回传 %LOCALAPPDATA%\DeskCal\logs 中本次最新的 acrylic-no-webview2-*.log。本轮无需启动 ETW。
+DeskCal 纯 WPF 诊断 · 程序化激活
+退出旧程序，解压后运行 DeskCal.WpfDiagnostic.exe。本轮只做两次独立 C2，无需 ETW。
+每轮从 Acrylic 正常开始，Ctrl+Alt+9 标记正常。执行 C2，按原流程恢复。确认灰色后按 Ctrl+Alt+8。
+保持鼠标不动，按一次 Ctrl+Alt+Shift+P，由程序请求激活。观察约 5 秒后，灰按 Ctrl+Alt+8，正常按 Ctrl+Alt+9。
+若仍灰，保持前台，按一次 Ctrl+Alt+Shift+L；约 5 秒后再次标记外观。若 P 后已正常，本轮到此结束。
+若最终仍灰，可在最后一次标记后真人 resize 恢复基线，再开始下一轮。
+不要点击 DeskCal 或打开菜单来激活或标记。若程序未获前台，该次不能用于判断前台 L。
+托盘退出后回传 %LOCALAPPDATA%\DeskCal\logs 中本次最新 acrylic-no-webview2-*.log。
