@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Tray-Recovery-R2-x64
+          name: DeskCal-Tray-Recovery-R3-x64
           path: |
             Windows/bin/Release/net48/
             !Windows/bin/Release/net48/logs/**

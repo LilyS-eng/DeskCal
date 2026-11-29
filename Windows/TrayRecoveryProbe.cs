@@ -25,12 +25,18 @@ namespace DeskCal
         [DllImport("user32", SetLastError=true)] private static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
         [DllImport("user32")] private static extern bool UnregisterHotKey(IntPtr h, int id);
         private const int FirstId = 0x5340;
-        private const string Keys = "89RTB";
+        private const string Keys = "89RTBAQ";
         private readonly Window window;
         private readonly HwndSource source;
         private readonly StreamWriter log;
         private readonly bool[] registered = new bool[Keys.Length];
-        private readonly Action<bool> show;
+        private readonly Action<char> show;
+        private readonly Func<IntPtr> webHandle;
+        private IntPtr previousForeground;
+        private uint previousPid;
+        [DllImport("user32")] private static extern bool IsChild(IntPtr parent, IntPtr child);
+        [DllImport("user32")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         private Rect? original;
         private Rect? startupRect;
         private static string Dimensions(Rect r) => $"{r.Right-r.Left}x{r.Bottom-r.Top}";
@@ -46,7 +52,7 @@ namespace DeskCal
                 try {
                     Directory.CreateDirectory(dir);
                     var writer = new StreamWriter(Path.Combine(dir,name)) { AutoFlush = true };
-                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=tray-R2 path={LogPath(writer)}");
+                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=tray-R3 path={LogPath(writer)}");
                     foreach (var error in errors) writer.WriteLine(error);
                     return writer;
                 } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
@@ -73,10 +79,11 @@ namespace DeskCal
             if (RestoreTarget(r,"startup size")) original=null;
         }
         private int trial;
-        public TrayRecoveryProbe(Window window, StreamWriter writer, Action<bool> show)
+        public TrayRecoveryProbe(Window window, StreamWriter writer, Func<IntPtr> webHandle, Action<char> show)
         {
             this.window = window;
             this.show = show;
+            this.webHandle = webHandle;
             source = (HwndSource)PresentationSource.FromVisual(window);
             log = writer;
             source.AddHook(Hook);
@@ -86,7 +93,22 @@ namespace DeskCal
                 Record($"hotkey {Keys[i]}={registered[i]} chord=Ctrl+Alt+{(i<2 ? "" : "Shift+")}{Keys[i]} error={error}");
             }
         }
-        public void Begin(string mode) { trial++; Record("before Show mode="+mode); }
+        public void Begin(char mode)
+        {
+            trial++;
+            previousForeground = GetForegroundWindow();
+            GetWindowThreadProcessId(previousForeground,out previousPid);
+            Record("before Show mode="+mode);
+        }
+        public void ReturnForeground()
+        {
+            if (previousForeground==IntPtr.Zero || previousForeground==source.Handle || !IsForeground ||
+                GetWindowThreadProcessId(previousForeground,out uint pid)==0 || pid!=previousPid) {
+                Record("handoff skipped"); return;
+            }
+            bool accepted=SetForegroundWindow(previousForeground);
+            Record($"handoff accepted={accepted} target={previousForeground.ToInt64():X}");
+        }
         public bool IsForeground => GetForegroundWindow()==source.Handle && window.IsActive;
         public void Record(string stage)
         {
@@ -95,7 +117,9 @@ namespace DeskCal
             bool got=GetGUIThreadInfo(0,ref gui);
             GetWindowRect(source.Handle,out var r);
             GetClientRect(source.Handle,out var c);
-            log.WriteLine($"{DateTimeOffset.Now:O} trial={trial} {stage} hwnd={source.Handle.ToInt64():X} fg={fg.ToInt64():X} focus={(got?gui.Focus:IntPtr.Zero).ToInt64():X} matches={fg==source.Handle} active={window.IsActive} xy={r.Left},{r.Top} outer={r.Right-r.Left}x{r.Bottom-r.Top} client={c.Right}x{c.Bottom}");
+            var browser = webHandle();
+            bool webFocus = got && browser != IntPtr.Zero && (gui.Focus == browser || IsChild(browser,gui.Focus));
+            log.WriteLine($"{DateTimeOffset.Now:O} trial={trial} {stage} hwnd={source.Handle.ToInt64():X} fg={fg.ToInt64():X} focus={(got?gui.Focus:IntPtr.Zero).ToInt64():X} webHost={browser.ToInt64():X} webFocus={webFocus} guiValid={got} matches={fg==source.Handle} active={window.IsActive} xy={r.Left},{r.Top} outer={r.Right-r.Left}x{r.Bottom-r.Top} client={c.Right}x{c.Bottom}");
         }
         private IntPtr Hook(IntPtr h,int msg,IntPtr w,IntPtr l,ref bool handled)
         {
@@ -104,7 +128,7 @@ namespace DeskCal
                 char key=Keys[w.ToInt32()-FirstId];
                 Record("hotkey received="+key);
                 if(key=='R') Restore();
-                else if(key=='T' || key=='B') show(key=='B');
+                else if("TBAQ".IndexOf(key)>=0) show(key);
                 else Record(key=='8'?"OBSERVED_GRAY":"OBSERVED_ACRYLIC_OK");
                 handled=true;
             }

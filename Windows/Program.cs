@@ -45,7 +45,8 @@ namespace DeskCal
         private readonly Forms.ContextMenuStrip menu = new Forms.ContextMenuStrip();
         private Forms.NotifyIcon tray;
         private TrayRecoveryProbe probe;
-        private bool trayTrial, passive;
+        private bool trayTrial;
+        private char mode = 'T';
         private bool closing;
         private DispatcherOperation pendingReveal;
         private bool awaitingFrame;
@@ -115,9 +116,9 @@ namespace DeskCal
 
             SourceInitialized += (_, __) => {
                 appearance = new WindowAppearance(this);
-                probe = new TrayRecoveryProbe(this, startup, background => {
+                probe = new TrayRecoveryProbe(this, startup, () => web.CoreWebView2 == null ? IntPtr.Zero : web.Handle, selected => {
                     if (!placement.TrayHidden || IsVisible || closing) { probe.Record("show hotkey skipped"); return; }
-                    passive = background;
+                    mode = selected;
                     Recover();
                 });
             };
@@ -233,7 +234,7 @@ namespace DeskCal
                 };
                 tray = new Forms.NotifyIcon {
                     Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
-                    Text = "DeskCal 托盘诊断 · R2", ContextMenuStrip = menu, Visible = true
+                    Text = "DeskCal 托盘诊断 · R3", ContextMenuStrip = menu, Visible = true
                 };
                 tray.MouseClick += (_, e) => {
                     if (e.Button == Forms.MouseButtons.Left) ToggleVisibility();
@@ -284,7 +285,8 @@ namespace DeskCal
         private void ConcealMain()
         {
             probe.BeforeHide();
-            trayTrial = passive = false;
+            trayTrial = false;
+            mode = 'T';
             CancelReveal();
             needsReveal = true;
             appearance.Conceal();
@@ -314,22 +316,26 @@ namespace DeskCal
                 pendingReveal = null;
                 awaitingFrame = false;
                 if (!IsVisible || closing) return;
+                probe.Record("before Present/uncloak");
                 appearance.Present();
+                probe.Record("after Present/uncloak");
                 needsReveal = false;
                 probe.CaptureStartup();
                 if (focusOnReveal)
                 {
                     focusOnReveal = false;
-                    if (!trayTrial || !passive) {
+                    if (!trayTrial || mode != 'B') {
                         if (trayTrial) probe.Record("before baseline Activate");
                         bool accepted = Activate();
                         if (trayTrial) probe.Record("Activate returned " + accepted);
-                        web.Focus();
+                        if (!trayTrial || mode == 'T') web.Focus();
                     }
                     if (trayTrial) {
-                        probe.Record(passive ? "passive reveal" : "after baseline WebView focus");
-                        probe.Step(passive);
-                        trayTrial = passive = false;
+                        probe.Record("before step mode="+mode);
+                        probe.Step(mode=='B');
+                        if (mode=='Q') probe.ReturnForeground();
+                        trayTrial=false;
+                        mode='T';
                     }
                 }
             }));
@@ -338,7 +344,7 @@ namespace DeskCal
         private void Recover()
         {
             trayTrial = placement.TrayHidden && !IsVisible;
-            if (trayTrial) probe.Begin(passive ? "passive" : "active");
+            if (trayTrial) probe.Begin(mode);
             placement.PrepareShow();
             WindowState = WindowState.Normal;
             if (!IsVisible)
