@@ -235,7 +235,7 @@ namespace DeskCal
                 };
                 tray = new Forms.NotifyIcon {
                     Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
-                    Text = "DeskCal 自动时序诊断 · X", ContextMenuStrip = menu, Visible = true
+                    Text = "DeskCal 左键恢复诊断", ContextMenuStrip = menu, Visible = true
                 };
                 tray.MouseClick += (_, e) => {
                     if (e.Button == Forms.MouseButtons.Left) ToggleVisibility();
@@ -268,13 +268,17 @@ namespace DeskCal
         private void ToggleVisibility()
         {
             if (placement.MainShown) HideToTray();
-            else Recover();
+            else {
+                if (placement.TrayHidden && !IsVisible) mode = 'C';
+                Recover();
+            }
         }
 
         private void HideToTray()
         {
             placement.HideToTray();
             ConcealMain();
+            probe.WatchHiddenForeground();
         }
 
         private void HideToEdge()
@@ -333,7 +337,7 @@ namespace DeskCal
                     }
                     if (trayTrial) {
                         probe.Record("before step mode="+mode);
-                        if (mode=='X') probe.RunChain();
+                        if (mode=='C' || mode=='X') probe.RunChain(mode=='C');
                         else probe.Step(mode=='B');
                         if (mode=='Q') probe.ReturnForeground();
                         trayTrial=false;

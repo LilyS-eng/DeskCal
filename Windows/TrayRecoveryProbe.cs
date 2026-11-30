@@ -54,7 +54,7 @@ namespace DeskCal
                 try {
                     Directory.CreateDirectory(dir);
                     var writer = new StreamWriter(Path.Combine(dir,name)) { AutoFlush = true };
-                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=auto-sequence path={LogPath(writer)}");
+                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=tray-left-click path={LogPath(writer)}");
                     foreach (var error in errors) writer.WriteLine(error);
                     return writer;
                 } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
@@ -89,6 +89,7 @@ namespace DeskCal
             this.webHandle = webHandle;
             source = (HwndSource)PresentationSource.FromVisual(window);
             log = writer;
+            foregroundSampler.Tick += (_, __) => SampleForeground();
             source.AddHook(Hook);
             for(int i=0;i<Keys.Length;i++) {
                 registered[i]=RegisterHotKey(source.Handle, FirstId+i, i<2 ? 0x4003u : 0x4007u, Keys[i]);
@@ -96,11 +97,72 @@ namespace DeskCal
                 Record($"hotkey {Keys[i]}={registered[i]} chord=Ctrl+Alt+{(i<2 ? "" : "Shift+")}{Keys[i]} error={error}");
             }
         }
+        [DllImport("user32", CharSet=CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder buffer, int count);
+        [DllImport("user32")] private static extern IntPtr GetShellWindow();
+        private readonly Forms.Timer foregroundSampler = new Forms.Timer { Interval = 50 };
+        private IntPtr sampledWindow, sampledFocus;
+        private uint sampledPid;
+
+        private static string WindowClass(IntPtr hwnd)
+        {
+            var buffer = new System.Text.StringBuilder(256);
+            GetClassName(hwnd,buffer,buffer.Capacity);
+            return buffer.ToString();
+        }
+
+        private static bool IsTrayWindow(IntPtr hwnd, string name)
+        {
+            return hwnd == GetShellWindow() || name == "Shell_TrayWnd" || name == "Shell_SecondaryTrayWnd" ||
+                name == "NotifyIconOverflowWindow" || name == "TopLevelWindowForOverflowXamlIsland" ||
+                name == "Progman" || name == "WorkerW";
+        }
+
+        public void WatchHiddenForeground()
+        {
+            sampledWindow = sampledFocus = IntPtr.Zero;
+            sampledPid = 0;
+            SampleForeground();
+            foregroundSampler.Start();
+        }
+
+        private void SampleForeground()
+        {
+            var hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero || hwnd == source.Handle) return;
+            uint thread = GetWindowThreadProcessId(hwnd,out uint pid);
+            if (thread == 0 || pid == selfPid) return;
+            string name = WindowClass(hwnd);
+            if (IsTrayWindow(hwnd,name)) return;
+            var gui = new GuiInfo { Size=Marshal.SizeOf(typeof(GuiInfo)) };
+            if (!GetGUIThreadInfo(thread,ref gui) || gui.Active != hwnd || GetForegroundWindow()!=hwnd) return;
+            if (hwnd == sampledWindow && gui.Focus == sampledFocus && pid == sampledPid) return;
+            sampledWindow = hwnd;
+            sampledFocus = gui.Focus;
+            sampledPid = pid;
+            Record($"preclick sample app={hwnd.ToInt64():X} child={gui.Focus.ToInt64():X} pid={pid} class={name}");
+        }
+        private readonly uint selfPid = (uint)Process.GetCurrentProcess().Id;
+
         public void Begin(char mode)
         {
+            foregroundSampler.Stop();
             trial++;
             previousForeground = GetForegroundWindow();
             GetWindowThreadProcessId(previousForeground,out previousPid);
+            if (mode == 'C') {
+                var raw = previousForeground;
+                string name = WindowClass(raw);
+                string selection = "callback";
+                if (raw == IntPtr.Zero || IsTrayWindow(raw,name) || previousPid == selfPid) {
+                    bool valid = sampledWindow != IntPtr.Zero &&
+                        GetWindowThreadProcessId(sampledWindow,out uint pid)!=0 && pid == sampledPid;
+                    previousForeground = valid ? sampledWindow : IntPtr.Zero;
+                    previousPid = valid ? sampledPid : 0;
+                    selection = valid ? "sample" : "unavailable";
+                }
+                Record($"tray left click raw={raw.ToInt64():X} class={name} preClick={sampledWindow.ToInt64():X} preFocus={sampledFocus.ToInt64():X} selected={previousForeground.ToInt64():X} via={selection}");
+            }
             Record("before Show mode="+mode);
         }
         public void ReturnForeground()
@@ -194,10 +256,10 @@ namespace DeskCal
             menu.Items.Add(group);
         }
 
-        public async void RunChain()
+        public async void RunChain(bool trayClick = false)
         {
             int id = ++generation;
-            int first = restoreDelay, second = handoffDelay;
+            int first = trayClick ? 0 : restoreDelay, second = trayClick ? 0 : handoffDelay;
             chainRunning = true;
             var clock = Stopwatch.StartNew();
             try {
@@ -248,6 +310,7 @@ namespace DeskCal
         public void Dispose()
         {
             CancelChain();
+            foregroundSampler.Dispose();
             source.RemoveHook(Hook);
             for(int i=0;i<Keys.Length;i++) if(registered[i]) UnregisterHotKey(source.Handle,FirstId+i);
             Record("closed");

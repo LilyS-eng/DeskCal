@@ -23,7 +23,7 @@ app = subprocess.Popen([sys.argv[1]])
 control = None
 try:
     log = wait(lambda: next((Path(sys.argv[1]).resolve().parent/"logs").glob(f"*-{app.pid}.log"), None), "startup log")
-    assert "startup prototype=auto-sequence" in log.read_text()
+    assert "startup prototype=tray-left-click" in log.read_text()
     h = wait(lambda: find(None, 'DeskCal 1.0.6'), 'widget', 90)
     wait(lambda: presented(h), 'cold reveal', 120)
     for letter in "RTBAQX":
