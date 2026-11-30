@@ -26,10 +26,37 @@ namespace DeskCal
         private readonly uint ownPid = (uint)Process.GetCurrentProcess().Id;
         private IntPtr sampled, target;
         private uint sampledPid, targetPid;
-        private readonly string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DeskCal", $"tray-validation-{DateTime.Now:yyyyMMdd-HHmmss-fff}.log");
+        private readonly StreamWriter log;
+        public string LogPath { get; }
+        private bool reportedWriteFailure;
 
-        public TrayRestore() { sampler.Tick += (_, __) => Sample(); }
+        public TrayRestore()
+        {
+            sampler.Tick += (_, __) => Sample();
+            string name = $"tray-validation-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{ownPid}.log";
+            var failures = new StringBuilder();
+            foreach (string folder in new[] {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskCal"),
+                Path.Combine(Path.GetTempPath(), "DeskCal")
+            }) {
+                StreamWriter candidate = null;
+                try {
+                    Directory.CreateDirectory(folder);
+                    string path = Path.Combine(folder, name);
+                    candidate = new StreamWriter(path) { AutoFlush = true };
+                    candidate.WriteLine($"{DateTimeOffset.Now:O} startup build=tray-first-frame path={path}");
+                    candidate.Write(failures.ToString());
+                    log = candidate;
+                    LogPath = path;
+                    return;
+                } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                    try { candidate?.Dispose(); } catch (IOException) { }
+                    failures.AppendLine(folder + "  " + e.Message);
+                }
+            }
+            System.Windows.MessageBox.Show("无法创建验证日志：" + Environment.NewLine + failures);
+        }
 
         private bool ExternalApp(IntPtr hwnd, out uint pid)
         {
@@ -64,14 +91,19 @@ namespace DeskCal
             var raw = GetForegroundWindow();
             if (ExternalApp(raw, out targetPid)) target = raw;
             else if (ExternalApp(sampled, out targetPid) && sampledPid == targetPid) target = sampled;
-            Write($"click raw={raw:X} sampled={sampled:X} target={target:X}");
+            Write($"click raw={raw.ToInt64():X} sampled={sampled.ToInt64():X} target={target.ToInt64():X}");
         }
 
-        public void Complete(Window window)
+        public void Complete(Window window, Action present)
         {
             var hwnd = new WindowInteropHelper(window).Handle;
             bool activated = window.Activate();
-            if (!activated || GetForegroundWindow() != hwnd) { Write("activation failed"); return; }
+            if (!activated || GetForegroundWindow() != hwnd) {
+                Write("cloaked activation unavailable; using validated post-reveal path");
+                present();
+                present = null;
+                if (!window.Activate() || GetForegroundWindow() != hwnd) { Write("activation failed"); return; }
+            }
             bool stepped = false, restored = false, handed = false;
             int width = 0, height = 0;
             try {
@@ -86,9 +118,11 @@ namespace DeskCal
                     }
                 }
             } finally {
+                // Keep foreground ownership through presentation, then hand it back.
+                present?.Invoke();
                 if (GetForegroundWindow() == hwnd && ExternalApp(target, out var pid) && pid == targetPid)
                     handed = SetForegroundWindow(target);
-                Write($"baseline={width}x{height} stepped={stepped} restored={restored} handoff={handed} foreground={GetForegroundWindow():X}");
+                Write($"baseline={width}x{height} stepped={stepped} restored={restored} handoff={handed} foreground={GetForegroundWindow().ToInt64():X}");
                 target = IntPtr.Zero;
             }
         }
@@ -96,13 +130,16 @@ namespace DeskCal
         private static bool HasSize(IntPtr hwnd, int width, int height) =>
             GetWindowRect(hwnd, out var r) && r.Right-r.Left == width && r.Bottom-r.Top == height;
 
-        private void Write(string message)
+        public void Write(string message)
         {
-            try { File.AppendAllText(log, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}"); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            try { log?.WriteLine($"{DateTimeOffset.Now:O} {message}"); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                if (reportedWriteFailure) return;
+                reportedWriteFailure = true;
+                System.Windows.MessageBox.Show("验证日志写入失败：" + LogPath + Environment.NewLine + e.Message);
+            }
         }
 
-        public void Dispose() { sampler.Dispose(); }
+        public void Dispose() { sampler.Dispose(); log?.Dispose(); }
     }
 }

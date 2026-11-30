@@ -211,6 +211,10 @@ namespace DeskCal
                 menu.Items.Insert(1, hide);
                 menu.Items.Insert(2, new Forms.ToolStripSeparator());
                 menu.Items.Add(new Forms.ToolStripSeparator());
+                menu.Items.Add("定位本次验证日志", null, (_, __) => {
+                    if (trayRestore.LogPath != null)
+                        System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + trayRestore.LogPath + "\"");
+                });
                 menu.Items.Add("退出 DeskCal", null, (_, __) => Exit());
                 menu.Opening += (_, __) => {
                     show.Enabled = !placement.MainShown;
@@ -300,14 +304,20 @@ namespace DeskCal
                 pendingReveal = null;
                 awaitingFrame = false;
                 if (!IsVisible || closing) return;
-                appearance.Present();
+                bool trayExperiment = focusOnReveal && trayLeftReveal;
+                string route = trayExperiment ? "tray" : focusOnReveal ? "other-restore" : "startup";
+                Action present = () => {
+                    int result = appearance.Present(out int flushResult);
+                    trayRestore.Write($"revealed route={route} flushHR={flushResult:X8} uncloakHR={result:X8}");
+                };
+                if (!trayExperiment) present();
                 needsReveal = false;
                 if (focusOnReveal)
                 {
                     focusOnReveal = false;
                     if (trayLeftReveal) {
                         trayLeftReveal = false;
-                        trayRestore.Complete(this);
+                        trayRestore.Complete(this, present);
                     } else {
                         Activate();
                         web.Focus();

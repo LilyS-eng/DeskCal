@@ -56,13 +56,13 @@ namespace DeskCal
             DwmSetWindowAttribute(source.Handle, Cloak, ref value, sizeof(int));
         }
 
-        public void Present()
+        public int Present(out int flushResult)
         {
             // WPF has submitted the staged layout. The HWND remains composed
             // while cloaked, so DWM can process it before making it visible.
-            DwmFlush();
+            flushResult = DwmFlush();
             int value = 0;
-            DwmSetWindowAttribute(source.Handle, Cloak, ref value, sizeof(int));
+            return DwmSetWindowAttribute(source.Handle, Cloak, ref value, sizeof(int));
         }
 
         public void Apply(bool enableGlass, bool useDarkText)

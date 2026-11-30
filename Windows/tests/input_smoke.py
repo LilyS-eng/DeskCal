@@ -416,6 +416,12 @@ def run(exe, profile):
         assert window_geometry(app.hwnd) == original
         assert_acrylic(app.hwnd)
         print("PASS: close hover and larger mouse target; six tray restores kept Acrylic enabled and the same bounds.", flush=True)
+        log_dir = Path(exe).resolve().parent / "logs"
+        session = next(log_dir.glob(f"tray-validation-*-{app.proc.pid}.log"))
+        trace = session.read_text(encoding="utf-8-sig")
+        assert "startup build=tray-first-frame" in trace and "revealed route=startup" in trace
+        assert trace.count("revealed route=tray") >= 6
+        print("PASS: startup log and six tray reveal records readable while running.", flush=True)
         month = app.js("document.querySelector('#title-main').textContent")
         app.click("#next")
         assert app.js("document.querySelector('#title-main').textContent") != month
