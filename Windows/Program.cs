@@ -227,6 +227,7 @@ namespace DeskCal
                 menu.Items.Add("诊断 · 打开本次日志所在文件夹", null, (_, __) => probe.ShowLog());
                 menu.Items.Add("诊断 · R 还原本轮 +1px", null, (_, __) => probe.Restore());
                 menu.Items.Add("诊断 · 恢复本次启动尺寸", null, (_, __) => probe.RestoreStartup());
+                probe.AddTimingMenus(menu);
                 menu.Items.Add("退出 DeskCal", null, (_, __) => Exit());
                 menu.Opening += (_, __) => {
                     show.Enabled = !placement.MainShown;
@@ -234,7 +235,7 @@ namespace DeskCal
                 };
                 tray = new Forms.NotifyIcon {
                     Icon = System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath),
-                    Text = "DeskCal 托盘诊断 · R3", ContextMenuStrip = menu, Visible = true
+                    Text = "DeskCal 自动时序诊断 · X", ContextMenuStrip = menu, Visible = true
                 };
                 tray.MouseClick += (_, e) => {
                     if (e.Button == Forms.MouseButtons.Left) ToggleVisibility();
@@ -332,7 +333,8 @@ namespace DeskCal
                     }
                     if (trayTrial) {
                         probe.Record("before step mode="+mode);
-                        probe.Step(mode=='B');
+                        if (mode=='X') probe.RunChain();
+                        else probe.Step(mode=='B');
                         if (mode=='Q') probe.ReturnForeground();
                         trayTrial=false;
                         mode='T';

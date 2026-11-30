@@ -4,6 +4,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Threading.Tasks;
+using Forms = System.Windows.Forms;
 
 namespace DeskCal
 {
@@ -25,7 +27,7 @@ namespace DeskCal
         [DllImport("user32", SetLastError=true)] private static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
         [DllImport("user32")] private static extern bool UnregisterHotKey(IntPtr h, int id);
         private const int FirstId = 0x5340;
-        private const string Keys = "89RTBAQ";
+        private const string Keys = "89RTBAQX";
         private readonly Window window;
         private readonly HwndSource source;
         private readonly StreamWriter log;
@@ -52,7 +54,7 @@ namespace DeskCal
                 try {
                     Directory.CreateDirectory(dir);
                     var writer = new StreamWriter(Path.Combine(dir,name)) { AutoFlush = true };
-                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=tray-R3 path={LogPath(writer)}");
+                    writer.WriteLine($"{DateTimeOffset.Now:O} startup prototype=auto-sequence path={LogPath(writer)}");
                     foreach (var error in errors) writer.WriteLine(error);
                     return writer;
                 } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
@@ -74,6 +76,7 @@ namespace DeskCal
         }
         public void RestoreStartup()
         {
+            if (chainRunning) return;
             if (!startupRect.HasValue || !window.IsVisible) return;
             var r=startupRect.Value;
             if (RestoreTarget(r,"startup size")) original=null;
@@ -127,8 +130,9 @@ namespace DeskCal
             if(msg==0x312 && w.ToInt64()>=FirstId && w.ToInt64()<FirstId+Keys.Length) {
                 char key=Keys[w.ToInt32()-FirstId];
                 Record("hotkey received="+key);
-                if(key=='R') Restore();
-                else if("TBAQ".IndexOf(key)>=0) show(key);
+                if (chainRunning && key != '8' && key != '9') Record("command ignored during chain");
+                else if(key=='R') Restore();
+                else if("TBAQX".IndexOf(key)>=0) show(key);
                 else Record(key=='8'?"OBSERVED_GRAY":"OBSERVED_ACRYLIC_OK");
                 handled=true;
             }
@@ -141,16 +145,17 @@ namespace DeskCal
             Record($"{label} accepted={ok} error={error}");
             return ok;
         }
-        public void Step(bool passive)
+        public bool Step(bool passive)
         {
             if(original.HasValue || !window.IsVisible || (passive ? window.IsActive || GetForegroundWindow()==source.Handle : !IsForeground) ||
-               !GetWindowRect(source.Handle,out var rect)) { Record("+1 skipped"); return; }
+               !GetWindowRect(source.Handle,out var rect)) { Record("+1 skipped"); return false; }
             int w=rect.Right-rect.Left, h=rect.Bottom-rect.Top;
             original=rect;
             Record("trial baseline saved="+Dimensions(rect));
-            if (!Size(w,h+1,"+1")) { original=null; return; }
+            if (!Size(w,h+1,"+1")) { original=null; return false; }
             bool held = GetWindowRect(source.Handle,out var now) && now.Right-now.Left==w && now.Bottom-now.Top==h+1;
             Record("+1 verified="+held+" actual="+Dimensions(now));
+            return held;
         }
         private bool RestoreTarget(Rect target,string reason)
         {
@@ -162,11 +167,78 @@ namespace DeskCal
         }
         public void Restore()
         {
+            if (chainRunning) return;
             if(!original.HasValue) { Record("restore skipped: no held step"); return; }
             if(RestoreTarget(original.Value,"restore original")) original=null;
         }
+        private int restoreDelay, handoffDelay, generation;
+        private bool chainRunning;
+
+        public void AddTimingMenus(Forms.ContextMenuStrip menu)
+        {
+            AddDelayMenu(menu, "X · +1 后多久还原", value => restoreDelay = value);
+            AddDelayMenu(menu, "X · 还原后多久交还前台", value => handoffDelay = value);
+        }
+
+        private static void AddDelayMenu(Forms.ContextMenuStrip menu, string name, Action<int> select)
+        {
+            var group = new Forms.ToolStripMenuItem(name);
+            foreach (int delay in new[] { 0, 16, 50, 100, 250 }) {
+                var item = new Forms.ToolStripMenuItem(delay + " ms") { Checked = delay == 0 };
+                item.Click += (_, __) => {
+                    foreach (Forms.ToolStripMenuItem option in group.DropDownItems) option.Checked = option == item;
+                    select(delay);
+                };
+                group.DropDownItems.Add(item);
+            }
+            menu.Items.Add(group);
+        }
+
+        public async void RunChain()
+        {
+            int id = ++generation;
+            int first = restoreDelay, second = handoffDelay;
+            chainRunning = true;
+            var clock = Stopwatch.StartNew();
+            try {
+                Record($"chain start restoreMs={first} handoffMs={second} target={previousForeground.ToInt64():X}");
+                if (previousForeground == IntPtr.Zero || previousForeground == source.Handle || !IsForeground) {
+                    Record("chain invalid: activation or external target missing");
+                    return;
+                }
+                if (!Step(false)) { Record("chain invalid: step failed"); return; }
+                double stepped = clock.Elapsed.TotalMilliseconds;
+                if (first > 0) await Task.Delay(first);
+                if (id != generation) return;
+                if (!IsForeground || !original.HasValue || !GetWindowRect(source.Handle,out var now) ||
+                    now.Right-now.Left != original.Value.Right-original.Value.Left ||
+                    now.Bottom-now.Top != original.Value.Bottom-original.Value.Top+1) {
+                    Record("chain invalid: focus or held size changed"); return;
+                }
+                double restoreStart = clock.Elapsed.TotalMilliseconds;
+                if (!RestoreTarget(original.Value,"restore original")) { Record("chain invalid: restore failed"); return; }
+                original = null;
+                double restored = clock.Elapsed.TotalMilliseconds;
+                if (second > 0) await Task.Delay(second);
+                if (id != generation) return;
+                double handoffStart = clock.Elapsed.TotalMilliseconds;
+                ReturnForeground();
+                Record($"chain end restoreWaitMs={restoreStart-stepped:F3} handoffWaitMs={handoffStart-restored:F3} totalMs={clock.Elapsed.TotalMilliseconds:F3} targetMatches={GetForegroundWindow()==previousForeground}");
+            } finally {
+                if (id == generation) chainRunning = false;
+            }
+        }
+
+        private void CancelChain()
+        {
+            if (chainRunning) Record("chain cancelled");
+            generation++;
+            chainRunning = false;
+        }
+
         public void BeforeHide()
         {
+            CancelChain();
             if(!original.HasValue) return;
             var r=original.Value;
             if(GetWindowRect(source.Handle,out var now) && now.Right-now.Left==r.Right-r.Left &&
@@ -175,6 +247,7 @@ namespace DeskCal
         }
         public void Dispose()
         {
+            CancelChain();
             source.RemoveHook(Hook);
             for(int i=0;i<Keys.Length;i++) if(registered[i]) UnregisterHotKey(source.Handle,FirstId+i);
             Record("closed");

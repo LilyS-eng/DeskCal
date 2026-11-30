@@ -23,21 +23,27 @@ app = subprocess.Popen([sys.argv[1]])
 control = None
 try:
     log = wait(lambda: next((Path(sys.argv[1]).resolve().parent/"logs").glob(f"*-{app.pid}.log"), None), "startup log")
-    assert "startup prototype=tray-R3" in log.read_text()
+    assert "startup prototype=auto-sequence" in log.read_text()
     h = wait(lambda: find(None, 'DeskCal 1.0.6'), 'widget', 90)
     wait(lambda: presented(h), 'cold reveal', 120)
-    for letter in "RTBAQ":
+    for letter in "RTBAQX":
         assert f"hotkey {letter}=True" in log.read_text()
     control = subprocess.Popen([sys.executable, '-c', "import ctypes; ctypes.windll.user32.MessageBoxW(0,'focus','Tray focus control',0)"])
     other = wait(lambda: find(None, 'Tray focus control'), 'other window')
     initial = size(h)
-    for number, letter in enumerate(('T', 'B', 'A', 'Q'), 1):
+    for number, letter in enumerate(('T', 'B', 'A', 'Q','X','X','X'), 1):
         assert post(h, 0x10, 0, 0)
         wait(lambda: not visible(h), 'tray hidden')
         foreground(other)
         wait(lambda: active() == other, 'external foreground')
         chord(letter)
         wait(lambda: f'trial={number} +1 accepted=True' in log.read_text(), 'probe step')
+        if letter == 'X':
+            wait(lambda: f'trial={number} chain end' in log.read_text(), 'automatic handoff')
+            assert f'trial={number} restore original verified=True' in log.read_text()
+            assert f'trial={number} handoff accepted=True' in log.read_text()
+            assert size(h) == initial and active() == other
+            continue
         if letter == 'Q':
             wait(lambda: f'trial={number} handoff accepted=True' in log.read_text(), 'return foreground')
         assert size(h) == (initial[0], initial[1]+1)

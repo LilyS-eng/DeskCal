@@ -1,7 +1,7 @@
 name: Windows widget input
 on:
   push:
-    branches: [diagnostic/tray-recovery]
+    branches: [diagnostic/auto-sequence]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Tray-Recovery-R3-x64
+          name: DeskCal-Auto-Sequence-x64
           path: |
             Windows/bin/Release/net48/
             !Windows/bin/Release/net48/logs/**
