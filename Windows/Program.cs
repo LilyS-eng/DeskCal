@@ -44,6 +44,8 @@ namespace DeskCal
         private bool awaitingFrame;
         private bool needsReveal = true;
         private bool focusOnReveal;
+        private bool trayLeftReveal;
+        private readonly TrayRestore trayRestore = new TrayRestore();
         private bool pageReady;
         private readonly WidgetPlacement placement;
         private ReminderScheduler reminders;
@@ -119,6 +121,7 @@ namespace DeskCal
             {
                 closing = true;
                 CancelReveal();
+                trayRestore.Dispose();
                 placement.Dispose();
                 Application.Current.SessionEnding -= EndSession;
                 reminders?.Dispose();
@@ -248,6 +251,7 @@ namespace DeskCal
         private void ToggleVisibility()
         {
             if (placement.MainShown) HideToTray();
+            else if (placement.TrayHidden && !IsVisible) Recover(true);
             else Recover();
         }
 
@@ -255,6 +259,7 @@ namespace DeskCal
         {
             placement.HideToTray();
             ConcealMain();
+            trayRestore.Watch();
         }
 
         private void HideToEdge()
@@ -265,6 +270,7 @@ namespace DeskCal
 
         private void ConcealMain()
         {
+            trayLeftReveal = false;
             CancelReveal();
             needsReveal = true;
             appearance.Conceal();
@@ -299,14 +305,23 @@ namespace DeskCal
                 if (focusOnReveal)
                 {
                     focusOnReveal = false;
-                    Activate();
-                    web.Focus();
+                    if (trayLeftReveal) {
+                        trayLeftReveal = false;
+                        trayRestore.Complete(this);
+                    } else {
+                        Activate();
+                        web.Focus();
+                    }
                 }
             }));
         }
 
-        private void Recover()
+        private void Recover() => Recover(false);
+
+        private void Recover(bool fromTrayLeftClick)
         {
+            trayLeftReveal = fromTrayLeftClick;
+            trayRestore.Prepare(fromTrayLeftClick);
             placement.PrepareShow();
             WindowState = WindowState.Normal;
             if (!IsVisible)
