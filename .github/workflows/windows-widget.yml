@@ -1,7 +1,7 @@
 name: Windows widget input
 on:
   push:
-    branches: [validation/resize-edge]
+    branches: [validation/live-resize]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Resize-Edge-Validation-x64-${{ matrix.os }}
+          name: DeskCal-Live-Resize-Validation-x64-${{ matrix.os }}
           path: Windows/bin/Release/net48/
       - uses: actions/upload-artifact@v4
         if: always()

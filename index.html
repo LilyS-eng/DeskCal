@@ -960,27 +960,29 @@ grip.addEventListener('pointerdown', e=>{
   if(windowsHost){
     const [w0,h0] = initialWindowSize(S.settings), x0=e.screenX, y0=e.screenY;
     const zoom = S.settings.scale/100;
-    const hint = document.createElement('output');
-    hint.style.cssText = 'position:absolute;right:22px;bottom:0;white-space:nowrap;pointer-events:none;font-size:12px';
-    grip.append(hint);
-    const sizeAt = ev => [
-      Math.round(w0+(ev.screenX-x0)*zoom),
-      Math.round(h0+(ev.screenY-y0)*zoom)
-    ];
+    let frame = 0, width = w0, height = h0;
+    const track = ev=>{
+      width = Math.round(w0+(ev.screenX-x0)*zoom);
+      height = Math.round(h0+(ev.screenY-y0)*zoom);
+    };
     const move = ev=>{
-      if(ev.pointerId === e.pointerId) hint.textContent = sizeAt(ev).join(' × ');
+      if(ev.pointerId !== e.pointerId) return;
+      track(ev);
+      if(!frame) frame = requestAnimationFrame(()=>{
+        frame = 0;
+        windowsHost.postMessage(`grip move ${width} ${height}`);
+      });
     };
     const finish = ev=>{
       if(ev.pointerId !== e.pointerId) return;
+      cancelAnimationFrame(frame);
       grip.removeEventListener('pointermove',move);
       grip.removeEventListener('pointerup',finish);
       grip.removeEventListener('lostpointercapture',finish);
-      hint.remove();
-      if(ev.type === 'pointerup'){
-        const [w,h] = sizeAt(ev);
-        if(w !== w0 || h !== h0) requestWindowSize(w,h);
-      }
+      if(ev.type === 'pointerup') track(ev);
+      windowsHost.postMessage(`grip end ${width} ${height}`);
     };
+    if(!e.isPrimary) return;
     grip.addEventListener('pointermove',move);
     grip.addEventListener('pointerup',finish);
     grip.addEventListener('lostpointercapture',finish);

@@ -46,6 +46,8 @@ namespace DeskCal
         private bool focusOnReveal;
         private string recoveryRoute;
         private readonly TrayRestore trayRestore = new TrayRestore();
+        private bool gripFrameQueued;
+        private int gripWidth, gripHeight, gripFrames;
         private bool pageReady;
         private readonly WidgetPlacement placement;
         private ReminderScheduler reminders;
@@ -122,6 +124,7 @@ namespace DeskCal
             {
                 closing = true;
                 CancelReveal();
+                CancelGripFrame();
                 trayRestore.Dispose();
                 placement.Dispose();
                 Application.Current.SessionEnding -= EndSession;
@@ -273,6 +276,7 @@ namespace DeskCal
         private void ConcealMain()
         {
             recoveryRoute = null;
+            CancelGripFrame();
             CancelReveal();
             needsReveal = true;
             appearance.Conceal();
@@ -348,6 +352,21 @@ namespace DeskCal
             web.Focus();
         }
 
+        private void CancelGripFrame()
+        {
+            if (gripFrameQueued) CompositionTarget.Rendering -= ApplyGripFrame;
+            gripFrameQueued = false;
+            gripFrames = 0;
+        }
+
+        private void ApplyGripFrame(object sender, EventArgs e)
+        {
+            CompositionTarget.Rendering -= ApplyGripFrame;
+            gripFrameQueued = false;
+            placement.Resize(gripWidth, gripHeight, liveGrip: true);
+            gripFrames++;
+        }
+
         private void Receive(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (e.Source != Page) return;
@@ -361,6 +380,25 @@ namespace DeskCal
                 return;
             }
             var p = (message ?? "").Split(' ');
+            if (p.Length == 4 && p[0] == "grip" && IsVisible && !needsReveal &&
+                int.TryParse(p[2], out int w) && int.TryParse(p[3], out int h))
+            {
+                if (p[1] == "move") {
+                    gripWidth = w;
+                    gripHeight = h;
+                    if (!gripFrameQueued) {
+                        gripFrameQueued = true;
+                        CompositionTarget.Rendering += ApplyGripFrame;
+                    }
+                } else if (p[1] == "end") {
+                    int frames = gripFrames;
+                    CancelGripFrame();
+                    placement.Resize(w, h, liveGrip: true);
+                    SendSize("saved");
+                    trayRestore.Write($"live resize end frames={frames} actual={ActualWidth}x{ActualHeight} active={IsActive}");
+                }
+                return;
+            }
             if (p.Length == 4 && p[0] == "size" && int.TryParse(p[1], out int requestedWidth) &&
                 int.TryParse(p[2], out int requestedHeight) && p[3] == "save")
             {

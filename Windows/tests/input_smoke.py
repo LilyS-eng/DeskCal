@@ -326,11 +326,13 @@ def drag_resize(app):
     assert move(point.x,point.y)
     mouse(2,0,0,0,0)
     time.sleep(.2)
+    held_sizes = set()
     for step in range(1,6):
         assert move(point.x-6*step,point.y-4*step)
         time.sleep(.045)
-        assert window_geometry(app.hwnd) == (left,top,right,bottom), "live HWND resized during drag"
+        held_sizes.add(window_geometry(app.hwnd)[2:])
     mouse(4,0,0,0,0)
+    assert len(held_sizes - {(right,bottom)}) >= 2, held_sizes
     wait(lambda: window_geometry(app.hwnd)[2] < right-12, "browser drag updates window width")
     wait(lambda: window_geometry(app.hwnd)[3] < bottom-8, "browser drag updates window height")
     assert_acrylic(app.hwnd)

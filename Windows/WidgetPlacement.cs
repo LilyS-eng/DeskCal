@@ -72,7 +72,7 @@ namespace DeskCal
             return edge.HasValue;
         }
 
-        public void Resize(int width, int height, bool initial = false)
+        public void Resize(int width, int height, bool initial = false, bool liveGrip = false)
         {
             if (MainHandle == IntPtr.Zero) return;
             var dpi = VisualTreeHelper.GetDpi(main);
@@ -81,10 +81,10 @@ namespace DeskCal
             int maxHeight = Math.Max(1, (int)Math.Floor(work.Height / dpi.DpiScaleY));
             int w = Clamp(width, Math.Min(380, maxWidth), maxWidth);
             int h = Clamp(height, Math.Min(300, maxHeight), maxHeight);
-            MoveIntoWorkArea(Pixels(w, dpi.DpiScaleX), Pixels(h, dpi.DpiScaleY), initial);
+            MoveIntoWorkArea(Pixels(w, dpi.DpiScaleX), Pixels(h, dpi.DpiScaleY), initial, liveGrip);
         }
 
-        private void MoveIntoWorkArea(int width, int height, bool initial)
+        private void MoveIntoWorkArea(int width, int height, bool initial, bool liveGrip)
         {
             if (!GetWindowRect(MainHandle, out Bounds bounds)) return;
             var work = Forms.Screen.FromHandle(MainHandle).WorkingArea;
@@ -99,7 +99,9 @@ namespace DeskCal
             {
                 // A single position/size change produces one WM_SIZE for WPF to
                 // arrange the browser child. It never changes the backdrop.
-                SetWindowPos(MainHandle, IntPtr.Zero, x, y, width, height, PreserveStackAndFocus);
+                const uint noCopyBits = 0x0100;
+                SetWindowPos(MainHandle, IntPtr.Zero, x, y, width, height,
+                    PreserveStackAndFocus | (liveGrip ? noCopyBits : 0u));
             }
         }
 
