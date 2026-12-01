@@ -1,7 +1,7 @@
 name: Windows widget input
 on:
   push:
-    branches: [diagnostic/tray-first-frame]
+    branches: [diagnostic/cold-start-reveal]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-Tray-First-Frame-x64-${{ matrix.os }}
+          name: DeskCal-Cold-Start-Reveal-x64-${{ matrix.os }}
           path: Windows/bin/Release/net48/
       - uses: actions/upload-artifact@v4
         if: always()

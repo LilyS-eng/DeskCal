@@ -45,7 +45,7 @@ namespace DeskCal
                     Directory.CreateDirectory(folder);
                     string path = Path.Combine(folder, name);
                     candidate = new StreamWriter(path) { AutoFlush = true };
-                    candidate.WriteLine($"{DateTimeOffset.Now:O} startup build=tray-first-frame path={path}");
+                    candidate.WriteLine($"{DateTimeOffset.Now:O} startup build=cold-start-reveal path={path}");
                     candidate.Write(failures.ToString());
                     log = candidate;
                     LogPath = path;
@@ -94,11 +94,26 @@ namespace DeskCal
             Write($"click raw={raw.ToInt64():X} sampled={sampled.ToInt64():X} target={target.ToInt64():X}");
         }
 
-        public void Complete(Window window, Action present)
+        public void BeginColdStart(string cloak)
+        {
+            var foreground = GetForegroundWindow();
+            target = ExternalApp(foreground, out targetPid) ? foreground : IntPtr.Zero;
+            Write($"cold begin {cloak} foreground={foreground.ToInt64():X} handoffTarget={target.ToInt64():X}");
+        }
+
+        public void Complete(Window window, Action present, bool coldStart = false)
         {
             var hwnd = new WindowInteropHelper(window).Handle;
             bool activated = window.Activate();
+            if (coldStart)
+                Write($"cold Activate accepted={activated} foregroundMatches={GetForegroundWindow()==hwnd}");
             if (!activated || GetForegroundWindow() != hwnd) {
+                if (coldStart) {
+                    Write("cold probe skipped: activation unavailable before reveal");
+                    present();
+                    target = IntPtr.Zero;
+                    return;
+                }
                 Write("cloaked activation unavailable; using validated post-reveal path");
                 present();
                 present = null;
@@ -118,6 +133,8 @@ namespace DeskCal
                     }
                 }
             } finally {
+                if (coldStart)
+                    Write($"cold before reveal baseline={width}x{height} stepped={stepped} restored={restored} foregroundMatches={GetForegroundWindow()==hwnd}");
                 // Keep foreground ownership through presentation, then hand it back.
                 present?.Invoke();
                 if (GetForegroundWindow() == hwnd && ExternalApp(target, out var pid) && pid == targetPid)

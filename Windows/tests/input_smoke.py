@@ -419,7 +419,10 @@ def run(exe, profile):
         log_dir = Path(exe).resolve().parent / "logs"
         session = next(log_dir.glob(f"tray-validation-*-{app.proc.pid}.log"))
         trace = session.read_text(encoding="utf-8-sig")
-        assert "startup build=tray-first-frame" in trace and "revealed route=startup" in trace
+        assert "startup build=cold-start-reveal" in trace and "revealed route=startup" in trace
+        assert trace.count("cold begin ") == 1
+        assert trace.index("cold Activate") < trace.index("revealed route=startup")
+        assert "cold before reveal" in trace or "cold probe skipped:" in trace
         assert trace.count("revealed route=tray") >= 6
         print("PASS: startup log and six tray reveal records readable while running.", flush=True)
         month = app.js("document.querySelector('#title-main').textContent")

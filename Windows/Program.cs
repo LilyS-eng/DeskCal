@@ -50,6 +50,7 @@ namespace DeskCal
         private readonly WidgetPlacement placement;
         private ReminderScheduler reminders;
         private bool firstAppearance = true;
+        private bool firstReveal = true;
         private WindowAppearance appearance;
         private const int GripHeight = 30;
         private const int CloseWidth = 34;
@@ -310,7 +311,12 @@ namespace DeskCal
                     int result = appearance.Present(out int flushResult);
                     trayRestore.Write($"revealed route={route} flushHR={flushResult:X8} uncloakHR={result:X8}");
                 };
-                if (!trayExperiment) present();
+                bool coldStart = firstReveal && !focusOnReveal && appearance.AcrylicActive;
+                firstReveal = false;
+                if (coldStart) {
+                    trayRestore.BeginColdStart(appearance.CloakStatus());
+                    trayRestore.Complete(this, present, coldStart: true);
+                } else if (!trayExperiment) present();
                 needsReveal = false;
                 if (focusOnReveal)
                 {
