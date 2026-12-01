@@ -483,11 +483,13 @@ def run(exe, profile):
         assert app.js("getComputedStyle(widget).backdropFilter") != "none"
         drag_resize(app)
         app.click("#gear")
+        app.js("document.querySelector('#filter-probe').scrollIntoView({block:'center'})")
         app.click("#filter-probe")
         app.click("#gear")
         assert app.js("getComputedStyle(widget).backdropFilter") == "none"
         drag_resize(app)
         app.click("#gear")
+        app.js("document.querySelector('#filter-probe').scrollIntoView({block:'center'})")
         app.click("#filter-probe")
         app.click("#gear")
         assert app.js("getComputedStyle(widget).backdropFilter") != "none"
