@@ -320,9 +320,9 @@ def probe_backdrop(app):
         app.js("backdrop:off")
 
 
-def drag_resize(app):
+def drag_resize(app, header=False):
     left,top,right,bottom = window_geometry(app.hwnd)
-    point = app.point("#grip")
+    point = W.POINT(left+80,top+12) if header else app.point("#grip")
     assert move(point.x,point.y)
     mouse(2,0,0,0,0)
     time.sleep(.2)
@@ -481,6 +481,17 @@ def run(exe, profile):
         print(f"PASS: {down} OS pointer downs, {clicks} clicks, editor focus/typing, dialogs, views, scroll, focus return.", flush=True)
         probe_backdrop(app)
         drag_resize(app)
+        drag_resize(app, header=True)
+        left,top,_,_ = window_geometry(app.hwnd)
+        mouse_click(left+25,top+12)
+        wait(lambda: "switch group=B" in session.read_text(), "hidden web")
+        drag_resize(app, header=True)
+        mouse_click(left+25,top+12)
+        wait(lambda: "switch group=A" in session.read_text(), "visible web")
+        trace = session.read_text()
+        for group, flag in [("A","True"),("B","False")]:
+            assert any("end frames=" in line and f"group={group}" in line and
+                       f"childVisible={flag}" in line for line in trace.splitlines())
         test_size(app)
         test_edges(app)
         assert session.read_text(encoding="utf-8-sig").count("revealed route=edge") >= 2

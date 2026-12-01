@@ -99,6 +99,7 @@ namespace DeskCal
             var header = new Grid { Height = GripHeight };
             header.Children.Add(handle);
             header.Children.Add(close);
+            AddSurfaceProbe(header);
             handle.MouseLeftButtonDown += (_, e) => {
                 if (e.ButtonState == MouseButtonState.Pressed) {
                     DragMove();
@@ -133,6 +134,65 @@ namespace DeskCal
                 menu.Dispose();
                 web.Dispose();
             };
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hwnd);
+
+        private void LogSurface(string stage)
+        {
+            var child = web.Handle;
+            trayRestore.Write($"surface-probe {stage} group={(web.IsVisible ? "A" : "B")} " +
+                $"child={child.ToInt64():X} childVisible={IsWindowVisible(child)} " +
+                $"active={IsActive} systemAcrylic={appearance.AcrylicActive} actual={ActualWidth}x{ActualHeight}");
+        }
+
+        private void AddSurfaceProbe(Grid header)
+        {
+            var strip = new StackPanel { Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left };
+            var toggle = new Button { Content = "A 日历", Width = 58, Focusable = false };
+            var grip = new Border { Width = 52, Background = Brushes.DimGray, Cursor = Cursors.SizeNWSE,
+                Child = new TextBlock { Text = "↘ 缩放", Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            strip.Children.Add(toggle);
+            strip.Children.Add(grip);
+            header.Children.Add(strip);
+            toggle.Click += (_, __) => {
+                if (!pageReady || needsReveal) return;
+                web.Visibility = web.IsVisible ? Visibility.Hidden : Visibility.Visible;
+                toggle.Content = web.IsVisible ? "A 日历" : "B 隐藏";
+                LogSurface("switch");
+            };
+            Point start = default;
+            double width = 0, height = 0;
+            DpiScale dpi = default;
+            grip.MouseLeftButtonDown += (_, e) => {
+                if (!pageReady || needsReveal || !grip.CaptureMouse()) return;
+                start = grip.PointToScreen(e.GetPosition(grip));
+                width = ActualWidth;
+                height = ActualHeight;
+                dpi = VisualTreeHelper.GetDpi(this);
+                LogSurface("begin");
+                e.Handled = true;
+            };
+            void Track(MouseEventArgs e, bool end)
+            {
+                if (!grip.IsMouseCaptured) return;
+                Point now = grip.PointToScreen(e.GetPosition(grip));
+                int w = (int)Math.Round(width + (now.X - start.X) / dpi.DpiScaleX);
+                int h = (int)Math.Round(height + (now.Y - start.Y) / dpi.DpiScaleY);
+                if (end) {
+                    int frames = gripFrames;
+                    grip.ReleaseMouseCapture();
+                    placement.Resize(w, h, liveGrip: true);
+                    SendSize("saved");
+                    LogSurface($"end frames={frames}");
+                } else QueueGripFrame(w, h);
+            }
+            grip.MouseMove += (_, e) => Track(e, false);
+            grip.MouseLeftButtonUp += (_, e) => Track(e, true);
+            grip.LostMouseCapture += (_, __) => CancelGripFrame();
         }
 
         private static ControlTemplate CloseButtonTemplate()
@@ -359,6 +419,15 @@ namespace DeskCal
             gripFrames = 0;
         }
 
+        private void QueueGripFrame(int w, int h)
+        {
+            gripWidth = w;
+            gripHeight = h;
+            if (gripFrameQueued) return;
+            gripFrameQueued = true;
+            CompositionTarget.Rendering += ApplyGripFrame;
+        }
+
         private void ApplyGripFrame(object sender, EventArgs e)
         {
             CompositionTarget.Rendering -= ApplyGripFrame;
@@ -384,12 +453,7 @@ namespace DeskCal
                 int.TryParse(p[2], out int w) && int.TryParse(p[3], out int h))
             {
                 if (p[1] == "move") {
-                    gripWidth = w;
-                    gripHeight = h;
-                    if (!gripFrameQueued) {
-                        gripFrameQueued = true;
-                        CompositionTarget.Rendering += ApplyGripFrame;
-                    }
+                    QueueGripFrame(w, h);
                 } else if (p[1] == "end") {
                     int frames = gripFrames;
                     CancelGripFrame();
