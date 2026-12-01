@@ -30,7 +30,13 @@ jobs:
           }
           Get-ChildItem "$edge\*\msedgewebview2.exe" | Select-Object -ExpandProperty FullName
       - name: Check cold launches and external keyboard input
-        run: python Windows/tests/reveal_focus.py Windows/bin/Release/net48/DeskCal.exe
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -eq 'ARM64') {
+            python tests/windows/test_desktop.py Windows/tests/reveal_focus.py Windows/bin/Release/net48/DeskCal.exe
+          } else {
+            python Windows/tests/reveal_focus.py Windows/bin/Release/net48/DeskCal.exe
+          }
       - name: Exercise real window input
         if: matrix.os == 'windows-11-arm'
         shell: pwsh
