@@ -91,7 +91,7 @@ def wait(fn, label, seconds=15):
 
 class Widget:
     def __init__(self, exe, profile):
-        env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=profile)
+        env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=profile, DESKCAL_TRACE_REVEAL="1")
         self.proc = subprocess.Popen([str(Path(exe).with_name("InputObserver.exe")), exe], env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      text=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -416,6 +416,15 @@ def run(exe, profile):
         assert window_geometry(app.hwnd) == original
         assert_acrylic(app.hwnd)
         print("PASS: close hover and larger mouse target; six tray restores kept Acrylic enabled and the same bounds.", flush=True)
+        log_dir = Path(os.environ["LOCALAPPDATA"]) / "DeskCal" / "logs"
+        session = next(log_dir.glob(f"reveal-*-{app.proc.pid}.log"))
+        trace = session.read_text(encoding="utf-8-sig")
+        assert "startup build=acrylic-integration" in trace and "revealed route=startup" in trace
+        assert trace.count("cold begin ") == 1
+        assert trace.index("cold Activate") < trace.index("revealed route=startup")
+        assert "cold before reveal" in trace or "cold probe skipped:" in trace
+        assert trace.count("revealed route=tray") >= 6
+        print("PASS: startup log and six tray reveal records readable while running.", flush=True)
         month = app.js("document.querySelector('#title-main').textContent")
         app.click("#next")
         assert app.js("document.querySelector('#title-main').textContent") != month

@@ -1,7 +1,7 @@
 name: Windows widget input
 on:
   push:
-    branches: [windows-1.0.6]
+    branches: [integration/1.0.6-acrylic]
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,18 +29,17 @@ jobs:
             Write-Host "Evergreen bootstrapper exit $($p.ExitCode)"
           }
           Get-ChildItem "$edge\*\msedgewebview2.exe" | Select-Object -ExpandProperty FullName
+      - name: Check cold launches and external keyboard input
+        run: python Windows/tests/reveal_focus.py Windows/bin/Release/net48/DeskCal.exe
       - name: Exercise real window input
+        if: matrix.os == 'windows-11-arm'
         shell: pwsh
         run: |
-          if ($env:RUNNER_ARCH -eq 'ARM64') {
-            python tests/windows/test_desktop.py Windows/tests/input_smoke.py Windows/bin/Release/net48/DeskCal.exe
-          } else {
-            python Windows/tests/input_smoke.py Windows/bin/Release/net48/DeskCal.exe
-          }
+          python tests/windows/test_desktop.py Windows/tests/input_smoke.py Windows/bin/Release/net48/DeskCal.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DeskCal-1.0.6-x64-${{ matrix.os }}
+          name: DeskCal-1.0.6-Acrylic-x64-${{ matrix.os }}
           path: Windows/bin/Release/net48/
       - uses: actions/upload-artifact@v4
         if: always()

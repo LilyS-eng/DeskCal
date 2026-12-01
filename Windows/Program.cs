@@ -44,10 +44,13 @@ namespace DeskCal
         private bool awaitingFrame;
         private bool needsReveal = true;
         private bool focusOnReveal;
+        private bool trayLeftReveal;
+        private readonly TrayRestore trayRestore = new TrayRestore();
         private bool pageReady;
         private readonly WidgetPlacement placement;
         private ReminderScheduler reminders;
         private bool firstAppearance = true;
+        private bool firstReveal = true;
         private WindowAppearance appearance;
         private const int GripHeight = 30;
         private const int CloseWidth = 34;
@@ -119,6 +122,7 @@ namespace DeskCal
             {
                 closing = true;
                 CancelReveal();
+                trayRestore.Dispose();
                 placement.Dispose();
                 Application.Current.SessionEnding -= EndSession;
                 reminders?.Dispose();
@@ -248,6 +252,7 @@ namespace DeskCal
         private void ToggleVisibility()
         {
             if (placement.MainShown) HideToTray();
+            else if (placement.TrayHidden && !IsVisible) Recover(true);
             else Recover();
         }
 
@@ -255,6 +260,7 @@ namespace DeskCal
         {
             placement.HideToTray();
             ConcealMain();
+            trayRestore.Watch();
         }
 
         private void HideToEdge()
@@ -265,6 +271,7 @@ namespace DeskCal
 
         private void ConcealMain()
         {
+            trayLeftReveal = false;
             CancelReveal();
             needsReveal = true;
             appearance.Conceal();
@@ -294,19 +301,39 @@ namespace DeskCal
                 pendingReveal = null;
                 awaitingFrame = false;
                 if (!IsVisible || closing) return;
-                appearance.Present();
+                bool restoreFromTray = focusOnReveal && trayLeftReveal;
+                string route = restoreFromTray ? "tray" : focusOnReveal ? "other-restore" : "startup";
+                Action present = () => {
+                    int result = appearance.Present(out int flushResult);
+                    trayRestore.Write($"revealed route={route} flushHR={flushResult:X8} uncloakHR={result:X8}");
+                };
+                bool coldStart = firstReveal && !focusOnReveal && appearance.AcrylicActive;
+                firstReveal = false;
+                if (coldStart) {
+                    trayRestore.BeginColdStart(appearance.CloakStatus());
+                    trayRestore.Complete(this, present, coldStart: true);
+                } else if (!restoreFromTray) present();
                 needsReveal = false;
                 if (focusOnReveal)
                 {
                     focusOnReveal = false;
-                    Activate();
-                    web.Focus();
+                    if (trayLeftReveal) {
+                        trayLeftReveal = false;
+                        trayRestore.Complete(this, present);
+                    } else {
+                        Activate();
+                        web.Focus();
+                    }
                 }
             }));
         }
 
-        private void Recover()
+        private void Recover() => Recover(false);
+
+        private void Recover(bool fromTrayLeftClick)
         {
+            trayLeftReveal = fromTrayLeftClick;
+            trayRestore.Prepare(fromTrayLeftClick);
             placement.PrepareShow();
             WindowState = WindowState.Normal;
             if (!IsVisible)
