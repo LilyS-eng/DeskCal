@@ -739,8 +739,8 @@ function showWindowSize(){
   $('win-width').value = w;
   $('win-height').value = h;
 }
-function requestWindowSize(w,h,save){
-  windowsHost.postMessage(`size ${Math.round(w)} ${Math.round(h)} ${save?'save':'preview'}`);
+function requestWindowSize(w,h){
+  windowsHost.postMessage(`size ${Math.round(w)} ${Math.round(h)} save`);
 }
 if(windowsHost){
   windowsHost.addEventListener('message', e=>{
@@ -762,7 +762,7 @@ if(windowsHost){
       $('window-size-status').textContent = '请输入大于 0 的整数宽度和高度。';
       return;
     }
-    requestWindowSize(+input[0],+input[1],true);
+    requestWindowSize(+input[0],+input[1]);
   };
 }
 function applySettings(){
@@ -960,18 +960,30 @@ grip.addEventListener('pointerdown', e=>{
   if(windowsHost){
     const [w0,h0] = initialWindowSize(S.settings), x0=e.screenX, y0=e.screenY;
     const zoom = S.settings.scale/100;
-    let frame=0, w=w0, h=h0;
+    const hint = document.createElement('output');
+    hint.style.cssText = 'position:absolute;right:22px;bottom:0;white-space:nowrap;pointer-events:none;font-size:12px';
+    grip.append(hint);
+    const sizeAt = ev => [
+      Math.round(w0+(ev.screenX-x0)*zoom),
+      Math.round(h0+(ev.screenY-y0)*zoom)
+    ];
     const move = ev=>{
-      w=w0+(ev.screenX-x0)*zoom;
-      h=h0+(ev.screenY-y0)*zoom;
-      if(!frame) frame=requestAnimationFrame(()=>{ frame=0; requestWindowSize(w,h,false); });
+      if(ev.pointerId === e.pointerId) hint.textContent = sizeAt(ev).join(' × ');
+    };
+    const finish = ev=>{
+      if(ev.pointerId !== e.pointerId) return;
+      grip.removeEventListener('pointermove',move);
+      grip.removeEventListener('pointerup',finish);
+      grip.removeEventListener('lostpointercapture',finish);
+      hint.remove();
+      if(ev.type === 'pointerup'){
+        const [w,h] = sizeAt(ev);
+        if(w !== w0 || h !== h0) requestWindowSize(w,h);
+      }
     };
     grip.addEventListener('pointermove',move);
-    grip.addEventListener('lostpointercapture',()=>{
-      grip.removeEventListener('pointermove',move);
-      if(frame) cancelAnimationFrame(frame);
-      if(w!==w0 || h!==h0) requestWindowSize(w,h,true);
-    },{once:true});
+    grip.addEventListener('pointerup',finish);
+    grip.addEventListener('lostpointercapture',finish);
     return;
   }
   const x0=e.screenX, y0=e.screenY, w0=S.settings.w, s0=S.settings.scale;

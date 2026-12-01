@@ -32,15 +32,18 @@ namespace DeskCal
         public TrayRestore()
         {
             sampler.Tick += (_, __) => Sample();
-            if (Environment.GetEnvironmentVariable("DESKCAL_TRACE_REVEAL") != "1") return;
-            try {
-                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskCal", "logs");
+
+            foreach (string root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Path.GetTempPath() }) {
+              try {
+                string folder = Path.Combine(root, "DeskCal", "logs");
                 Directory.CreateDirectory(folder);
-                string name = $"reveal-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{ownPid}.log";
+                string name = $"tray-validation-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{ownPid}.log";
                 log = new StreamWriter(Path.Combine(folder, name)) { AutoFlush = true };
-                Write("startup build=acrylic-integration");
-            } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+                Write("startup build=acrylic-integration validation=resize-edge");
+                break;
+              } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
                 Debug.WriteLine(e.Message);
+              }
             }
         }
 

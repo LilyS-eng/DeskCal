@@ -44,7 +44,7 @@ namespace DeskCal
         private bool awaitingFrame;
         private bool needsReveal = true;
         private bool focusOnReveal;
-        private bool trayLeftReveal;
+        private string recoveryRoute;
         private readonly TrayRestore trayRestore = new TrayRestore();
         private bool pageReady;
         private readonly WidgetPlacement placement;
@@ -267,11 +267,12 @@ namespace DeskCal
         {
             ConcealMain();
             placement.HideToEdge();
+            trayRestore.Watch();
         }
 
         private void ConcealMain()
         {
-            trayLeftReveal = false;
+            recoveryRoute = null;
             CancelReveal();
             needsReveal = true;
             appearance.Conceal();
@@ -301,8 +302,8 @@ namespace DeskCal
                 pendingReveal = null;
                 awaitingFrame = false;
                 if (!IsVisible || closing) return;
-                bool restoreFromTray = focusOnReveal && trayLeftReveal;
-                string route = restoreFromTray ? "tray" : focusOnReveal ? "other-restore" : "startup";
+                bool recoverBeforeReveal = focusOnReveal && recoveryRoute != null;
+                string route = recoverBeforeReveal ? recoveryRoute : focusOnReveal ? "other-restore" : "startup";
                 Action present = () => {
                     int result = appearance.Present(out int flushResult);
                     trayRestore.Write($"revealed route={route} flushHR={flushResult:X8} uncloakHR={result:X8}");
@@ -312,13 +313,13 @@ namespace DeskCal
                 if (coldStart) {
                     trayRestore.BeginColdStart(appearance.CloakStatus());
                     trayRestore.Complete(this, present, coldStart: true);
-                } else if (!restoreFromTray) present();
+                } else if (!recoverBeforeReveal) present();
                 needsReveal = false;
                 if (focusOnReveal)
                 {
                     focusOnReveal = false;
-                    if (trayLeftReveal) {
-                        trayLeftReveal = false;
+                    if (recoverBeforeReveal) {
+                        recoveryRoute = null;
                         trayRestore.Complete(this, present);
                     } else {
                         Activate();
@@ -332,8 +333,8 @@ namespace DeskCal
 
         private void Recover(bool fromTrayLeftClick)
         {
-            trayLeftReveal = fromTrayLeftClick;
-            trayRestore.Prepare(fromTrayLeftClick);
+            recoveryRoute = fromTrayLeftClick ? "tray" : placement.EdgeHidden ? "edge" : null;
+            trayRestore.Prepare(recoveryRoute != null);
             placement.PrepareShow();
             WindowState = WindowState.Normal;
             if (!IsVisible)
@@ -361,10 +362,11 @@ namespace DeskCal
             }
             var p = (message ?? "").Split(' ');
             if (p.Length == 4 && p[0] == "size" && int.TryParse(p[1], out int requestedWidth) &&
-                int.TryParse(p[2], out int requestedHeight) && (p[3] == "preview" || p[3] == "save"))
+                int.TryParse(p[2], out int requestedHeight) && p[3] == "save")
             {
                 placement.Resize(requestedWidth, requestedHeight);
-                if (p[3] == "save") SendSize("saved");
+                SendSize("saved");
+                trayRestore.Write($"size commit requested={requestedWidth}x{requestedHeight} actual={ActualWidth}x{ActualHeight} active={IsActive}");
                 return;
             }
 

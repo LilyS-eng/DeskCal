@@ -91,7 +91,7 @@ def wait(fn, label, seconds=15):
 
 class Widget:
     def __init__(self, exe, profile):
-        env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=profile, DESKCAL_TRACE_REVEAL="1")
+        env = dict(os.environ, WEBVIEW2_USER_DATA_FOLDER=profile)
         self.proc = subprocess.Popen([str(Path(exe).with_name("InputObserver.exe")), exe], env=env,
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      text=True, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -329,6 +329,7 @@ def drag_resize(app):
     for step in range(1,6):
         assert move(point.x-6*step,point.y-4*step)
         time.sleep(.045)
+        assert window_geometry(app.hwnd) == (left,top,right,bottom), "live HWND resized during drag"
     mouse(4,0,0,0,0)
     wait(lambda: window_geometry(app.hwnd)[2] < right-12, "browser drag updates window width")
     wait(lambda: window_geometry(app.hwnd)[3] < bottom-8, "browser drag updates window height")
@@ -417,7 +418,7 @@ def run(exe, profile):
         assert_acrylic(app.hwnd)
         print("PASS: close hover and larger mouse target; six tray restores kept Acrylic enabled and the same bounds.", flush=True)
         log_dir = Path(os.environ["LOCALAPPDATA"]) / "DeskCal" / "logs"
-        session = next(log_dir.glob(f"reveal-*-{app.proc.pid}.log"))
+        session = next(log_dir.glob(f"tray-validation-*-{app.proc.pid}.log"))
         trace = session.read_text(encoding="utf-8-sig")
         assert "startup build=acrylic-integration" in trace and "revealed route=startup" in trace
         assert trace.count("cold begin ") == 1
@@ -480,6 +481,7 @@ def run(exe, profile):
         drag_resize(app)
         test_size(app)
         test_edges(app)
+        assert session.read_text(encoding="utf-8-sig").count("revealed route=edge") >= 2
     finally:
         app.close()
     assert app.proc.returncode == 0, "Tray exit must end the process normally"

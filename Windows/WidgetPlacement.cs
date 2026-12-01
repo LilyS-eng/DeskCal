@@ -26,6 +26,7 @@ namespace DeskCal
         private IntPtr MainHandle => new WindowInteropHelper(main).Handle;
 
         public bool MainShown => state == DisplayState.Normal || state == DisplayState.EdgeDockedVisible;
+        public bool EdgeHidden => state == DisplayState.EdgeDockedHidden;
         public bool TrayHidden => state == DisplayState.TrayHidden;
 
         [StructLayout(LayoutKind.Sequential)]
