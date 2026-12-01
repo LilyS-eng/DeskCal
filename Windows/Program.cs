@@ -373,6 +373,12 @@ namespace DeskCal
             string message;
             try { message = e.TryGetWebMessageAsString(); }
             catch (ArgumentException) { return; }
+            if (message != null && message.StartsWith("filter-probe ", StringComparison.Ordinal) &&
+                message.Length <= 200 && !message.Contains("\n") && !message.Contains("\r"))
+            {
+                trayRestore.Write($"{message} systemAcrylic={appearance.AcrylicActive}");
+                return;
+            }
             const string schedule = "reminders ";
             if (message != null && message.StartsWith(schedule, StringComparison.Ordinal))
             {

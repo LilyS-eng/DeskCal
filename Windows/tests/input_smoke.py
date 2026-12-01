@@ -480,7 +480,19 @@ def run(exe, profile):
         assert down>=18 and clicks>=18
         print(f"PASS: {down} OS pointer downs, {clicks} clicks, editor focus/typing, dialogs, views, scroll, focus return.", flush=True)
         probe_backdrop(app)
+        assert app.js("getComputedStyle(widget).backdropFilter") != "none"
         drag_resize(app)
+        app.click("#gear")
+        app.click("#filter-probe")
+        app.click("#gear")
+        assert app.js("getComputedStyle(widget).backdropFilter") == "none"
+        drag_resize(app)
+        app.click("#gear")
+        app.click("#filter-probe")
+        app.click("#gear")
+        assert app.js("getComputedStyle(widget).backdropFilter") != "none"
+        trace = session.read_text(encoding="utf-8-sig")
+        assert "begin group=A" in trace and "begin group=B computed=none" in trace
         test_size(app)
         test_edges(app)
         assert session.read_text(encoding="utf-8-sig").count("revealed route=edge") >= 2

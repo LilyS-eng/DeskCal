@@ -372,6 +372,7 @@
   #legacy-import summary{ cursor:pointer; }
   #legacy-list{ max-height:150px; overflow:auto; margin:6px 0; }
   #legacy-list label{ display:flex; align-items:baseline; gap:6px; padding:4px 0; overflow-wrap:anywhere; }
+  .windows-widget.card-filter-off #widget{ -webkit-backdrop-filter:none; backdrop-filter:none; }
   .windows-widget #grip{ touch-action:none; }
   #window-size input{ width:64px; padding:3px 4px; color:inherit; background:#252c39;
     border:1px solid rgba(255,255,255,.22); border-radius:5px; }
@@ -479,6 +480,7 @@
     </div>
     <div id="window-size-status" role="status"></div>
   </form>
+  <label hidden id="filter-probe-label"><input type="checkbox" id="filter-probe"> B 组：关闭网页卡片滤镜</label>
   <div class="row" data-page-node-id="LTTurHZYZYjXIYZNDUjaUO"><span class="lb" data-page-node-id="2CbOQY126d4DVQZwygStk9">整体缩放</span><input type="range" id="r-scale" min="70" max="160" step="5" data-page-node-id="rXnx2reQDdhnqJmtl6sGsZ"><span class="vl" id="v-scale" data-page-node-id="OzBvSOIJCQS8Fa1GEIc0lb"></span></div>
 
   <h4 data-page-node-id="g0Dj407fWlMeAN585OBnOT">外观</h4>
@@ -953,11 +955,24 @@ document.querySelectorAll('#seg button').forEach(b=>{
 
 /* ================= 拖拽调节大小 ================= */
 const grip = $('grip');
+function traceCardFilter(stage){
+  const mode = document.body.classList.contains('card-filter-off') ? 'B' : 'A';
+  windowsHost.postMessage(`filter-probe ${stage} group=${mode} computed=${getComputedStyle(widget).backdropFilter}`);
+}
+if(windowsHost){
+  $('filter-probe-label').hidden = false;
+  $('filter-probe').checked = false;
+  $('filter-probe').onchange = e=>{
+    document.body.classList.toggle('card-filter-off',e.target.checked);
+    traceCardFilter('switch');
+  };
+}
 grip.addEventListener('pointerdown', e=>{
   if(e.button !== 0) return;
   e.preventDefault();
   grip.setPointerCapture(e.pointerId);
   if(windowsHost){
+    traceCardFilter('begin');
     const [w0,h0] = initialWindowSize(S.settings), x0=e.screenX, y0=e.screenY;
     const zoom = S.settings.scale/100;
     let frame = 0, width = w0, height = h0;
